@@ -1,0 +1,69 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="katex.min.css">
+  <script src="katex.min.js"></script>
+  <script src="auto-render.min.js"></script>
+  <style>
+    body {
+      margin: 0;
+      padding: 4px 0;
+      color: #111315;
+      font-family: -apple-system, 'Noto Sans SC', sans-serif;
+      line-height: 1.6;
+      overflow-wrap: break-word;
+    }
+    body.dark { color: #F4F5F7; }
+    /* Keep multiline delimiters in one text node for KaTeX. */
+    #message { white-space: pre-wrap; }
+    .katex { white-space: normal; }
+    .katex-display { overflow-x: auto; overflow-y: hidden; margin: 8px 0; }
+    code {
+      font-family: 'Source Code Pro', monospace;
+      background: #E8EAEE;
+      padding: 1px 4px;
+      border-radius: 3px;
+      font-size: 0.9em;
+    }
+    .dark code { background: #191B20; }
+  </style>
+</head>
+<body>
+  <div id="message"></div>
+  <script>
+    const delimiters = [
+      {left: "$$", right: "$$", display: true},
+      {left: "\\[", right: "\\]", display: true},
+      {left: "$", right: "$", display: false},
+      {left: "\\(", right: "\\)", display: false}
+    ];
+    for (const env of ["equation", "equation*", "align", "align*", "alignat", "alignat*", "gather", "gather*"]) {
+      delimiters.push({left: "\\begin{" + env + "}", right: "\\end{" + env + "}", display: true});
+    }
+
+    function renderMessage(text, dark, size) {
+      document.body.classList.toggle("dark", dark);
+      document.body.style.fontSize = size + "px";
+      const root = document.getElementById("message");
+      root.textContent = "";
+      // Only create the supported formatting elements. Message text is never HTML.
+      const parts = text.split(/(`[^`\n]+`|\*\*.+?\*\*)/g);
+      parts.forEach((part, index) => {
+        if (index % 2 === 0) {
+          root.appendChild(document.createTextNode(part));
+        } else {
+          const code = part.startsWith("`");
+          const node = document.createElement(code ? "code" : "strong");
+          node.textContent = code ? part.slice(1, -1) : part.slice(2, -2);
+          root.appendChild(node);
+        }
+      });
+      if (typeof renderMathInElement === "function") {
+        renderMathInElement(root, {delimiters, throwOnError: false, trust: false});
+      }
+    }
+  </script>
+</body>
+</html>

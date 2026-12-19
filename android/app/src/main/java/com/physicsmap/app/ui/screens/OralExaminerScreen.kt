@@ -319,10 +319,9 @@ fun OralExaminerScreen(
                                     color = hw.inkMuted,
                                 )
                             }
-                            Text(
+                            ExamText(
                                 text = node.title,
                                 style = MaterialTheme.typography.titleMedium,
-                                color = hw.inkPrimary,
                             )
                             Button(
                                 onClick = {
@@ -395,7 +394,7 @@ fun OralExaminerScreen(
                                 )
                             }
                             if (displayText.isNotBlank()) {
-                                LatexMathView(content = displayText, textSizeSp = 14)
+                                ExamText(displayText)
                             }
                         }
                     }
@@ -432,10 +431,9 @@ fun OralExaminerScreen(
                                     color = hw.signalRed,
                                 )
                             }
-                            // Render formulas once the reply is complete instead of reloading a WebView per token.
                             val clean = streamingText.substringBefore("```grading_json")
                             if (clean.isNotBlank()) {
-                                Text(clean, color = hw.inkPrimary, style = MaterialTheme.typography.bodyMedium)
+                                ExamText(clean)
                             }
                         }
                     }
@@ -589,6 +587,19 @@ fun OralExaminerScreen(
 }
 
 @Composable
+private fun ExamText(
+    text: String,
+    style: TextStyle = MaterialTheme.typography.bodyMedium,
+    onDarkSurface: Boolean = false,
+) {
+    if ('$' in text || '\\' in text || '`' in text || "**" in text) {
+        LatexMathView(content = text, onDarkSurface = onDarkSurface, textSizeSp = style.fontSize.value.toInt())
+    } else {
+        Text(text, style = style, color = if (onDarkSurface) OledTextPrimary else LocalHardwareColors.current.inkPrimary)
+    }
+}
+
+@Composable
 private fun ComposerIconButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     contentDescription: String,
@@ -679,10 +690,10 @@ fun GradingConfirmationCard(
             }
 
             if (proposal.summary.isNotBlank()) {
-                Text(
+                ExamText(
                     text = proposal.summary,
                     style = MaterialTheme.typography.bodySmall,
-                    color = OledTextPrimary,
+                    onDarkSurface = true,
                 )
             }
 

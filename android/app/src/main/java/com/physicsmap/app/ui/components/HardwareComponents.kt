@@ -1,8 +1,5 @@
 package com.physicsmap.app.ui.components
 
-import android.annotation.SuppressLint
-import android.webkit.WebSettings
-import android.webkit.WebView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -444,7 +441,6 @@ fun DomainPhysicsEmblem(
  * Offline bundled KaTeX WebView renderer (uses file:///android_asset/katex/).
  * Falls back to clean monospace Compose text in @Preview inspection mode.
  */
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun LatexMathView(
     content: String,
@@ -454,10 +450,6 @@ fun LatexMathView(
 ) {
     val hw = LocalHardwareColors.current
     val useDark = onDarkSurface || hw.isDarkChassis
-    val fgHex = if (useDark) "#F4F5F7" else "#111315"
-    val bgHex = if (useDark) "#0B0C0E" else "#FFFFFF"
-    val codeBgHex = if (useDark) "#191B20" else "#E8EAEE"
-    val accentHex = if (useDark) "#FF3B30" else "#D92D20"
 
     if (LocalInspectionMode.current) {
         Column(
@@ -475,90 +467,10 @@ fun LatexMathView(
         return
     }
 
-    val escaped = content
-        .replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
-        .replace(Regex("\\*\\*(.+?)\\*\\*"), "<strong>$1</strong>")
-        .replace(Regex("`([^`]+)`"), "<code>$1</code>")
-        .replace("\n", "<br/>")
-
-    val html = """
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <meta charset="utf-8" />
-          <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-          <link rel="stylesheet" href="file:///android_asset/katex/katex.min.css" />
-          <script src="file:///android_asset/katex/katex.min.js"></script>
-          <script src="file:///android_asset/katex/auto-render.min.js"></script>
-          <style>
-            html, body {
-              margin: 0; padding: 2px 0;
-              background: transparent;
-              color: $fgHex;
-              font-family: -apple-system, 'Noto Sans SC', sans-serif;
-              font-size: ${textSizeSp}px;
-              line-height: 1.6;
-              word-wrap: break-word;
-            }
-            code {
-              font-family: 'Source Code Pro', monospace;
-              background: $codeBgHex;
-              padding: 1px 4px;
-              border-radius: 3px;
-              font-size: 0.9em;
-            }
-            strong { color: $fgHex; font-weight: 700; }
-            .katex-display { overflow-x: auto; overflow-y: hidden; margin: 8px 0; }
-            .katex-error { color: $accentHex; }
-          </style>
-        </head>
-        <body>
-          <div id="math-root">$escaped</div>
-          <script>
-            document.addEventListener("DOMContentLoaded", function() {
-              if (typeof renderMathInElement === "function") {
-                renderMathInElement(document.getElementById("math-root"), {
-                  delimiters: [
-                    {left: "$$", right: "$$", display: true},
-                    {left: "\\[", right: "\\]", display: true},
-                    {left: "$", right: "$", display: false},
-                    {left: "\\(", right: "\\)", display: false}
-                  ],
-                  throwOnError: false
-                });
-              }
-            });
-          </script>
-        </body>
-        </html>
-    """.trimIndent()
-
     AndroidView(
         modifier = modifier.fillMaxWidth(),
-        factory = { ctx ->
-            WebView(ctx).apply {
-                setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                settings.apply {
-                    javaScriptEnabled = true
-                    allowFileAccess = true
-                    cacheMode = WebSettings.LOAD_NO_CACHE
-                    setSupportZoom(false)
-                }
-                isVerticalScrollBarEnabled = false
-                isHorizontalScrollBarEnabled = false
-            }
-        },
-        update = { webView ->
-            webView.tag = bgHex
-            webView.loadDataWithBaseURL(
-                "file:///android_asset/katex/",
-                html,
-                "text/html",
-                "utf-8",
-                null,
-            )
-        },
+        factory = ::MathWebView,
+        onRelease = { it.destroy() },
+        update = { it.showMessage(content, useDark, textSizeSp) },
     )
 }

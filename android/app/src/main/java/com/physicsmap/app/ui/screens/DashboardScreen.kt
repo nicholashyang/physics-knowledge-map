@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SyncProblem
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -59,6 +60,7 @@ fun DashboardScreen(
     onDomainClick: (String) -> Unit,
     onBlockingGapsClick: () -> Unit,
     onFalseKnownsClick: () -> Unit,
+    onBridgesClick: () -> Unit = onSearchClick,
     modifier: Modifier = Modifier,
 ) {
     val hw = LocalHardwareColors.current
@@ -332,7 +334,11 @@ fun DashboardScreen(
                     )
                 }
                 if (pair.size == 1) {
-                    Spacer(modifier = Modifier.weight(1f))
+                    ConceptualBridgesTile(
+                        interfaceCount = metrics.interfaceCount,
+                        onClick = onBridgesClick,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
         }
@@ -472,7 +478,7 @@ private fun DomainHardwareTile(
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = stats.domain.name,
+                    text = shortDomainLabel(stats.domain),
                     style = MaterialTheme.typography.titleSmall,
                     color = hw.inkPrimary,
                     maxLines = 1,
@@ -488,6 +494,83 @@ private fun DomainHardwareTile(
                 filledSegments = filled,
                 totalSegments = 8,
                 activeColor = if (stats.blockingCount > 0) hw.signalRed else hw.inkPrimary,
+                modifier = Modifier.fillMaxWidth(),
+                barHeight = 5.dp,
+            )
+        }
+    }
+}
+
+private fun shortDomainLabel(domain: com.physicsmap.app.data.model.PhysicsDomain): String = when (domain.id) {
+    "01_Foundations" -> "数学物理底座"
+    "02_HEP_PH_QCD" -> "强相互作用 · QCD"
+    "03_HEP_PH_EW_BSM" -> "电弱与 BSM"
+    "04_HEP_TH_Formal" -> "形式场论 · 弦论"
+    "05_Gravity_Cosmology" -> "引力与宇宙学"
+    "06_Condensed_Matter" -> "凝聚态与多体"
+    "07_Quantum_Physics" -> "量子物理与信息"
+    else -> domain.name
+}
+
+@Composable
+private fun ConceptualBridgesTile(
+    interfaceCount: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val hw = LocalHardwareColors.current
+    HardwareCard(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick),
+        containerColor = hw.moduleAltSurface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Box(
+                    modifier = Modifier.size(30.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AccountTree,
+                        contentDescription = "跨领域概念桥",
+                        tint = hw.signalRed,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                Text(
+                    text = "7 BR",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = hw.inkMuted,
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "跨领域概念桥",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = hw.inkPrimary,
+                    maxLines = 1,
+                )
+                Text(
+                    text = "$interfaceCount 接口",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = hw.inkMuted,
+                )
+            }
+            SegmentedLedMeter(
+                filledSegments = 7,
+                totalSegments = 8,
+                activeColor = hw.signalRed,
                 modifier = Modifier.fillMaxWidth(),
                 barHeight = 5.dp,
             )

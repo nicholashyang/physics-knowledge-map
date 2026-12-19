@@ -24,8 +24,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.SyncProblem
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
@@ -256,12 +256,12 @@ fun NodeDetailScreen(
                             centerId = node.id,
                             centerLevel = progress.mastery,
                             prerequisites = node.prerequisites.take(4),
-                            unlocks = node.unlocks.take(5),
+                            unlocks = node.unlocks.take(4),
                             progressMap = progressMap,
                             onNodeClick = onJumpToNode,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(168.dp),
+                                .height(184.dp),
                         )
                         if (relatedBridges.isNotEmpty()) {
                             Row(
@@ -387,7 +387,7 @@ fun NodeDetailScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Icon(Icons.Rounded.MenuBook, contentDescription = null, tint = hw.inkMuted, modifier = Modifier.size(16.dp))
+                                Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, tint = hw.inkMuted, modifier = Modifier.size(16.dp))
                                 Text(
                                     text = "REFERENCES · 参考教材",
                                     style = MaterialTheme.typography.labelMedium,
@@ -608,11 +608,11 @@ private fun OneHopBlueprintCanvas(
         }
 
         leftPts.forEach { (id, pt) ->
-            drawBlueprintNode(id, pt, 18.dp.toPx(), progressMap[id]?.mastery ?: MasteryLevel.UNTESTED, false)
+            drawBlueprintNode(id, pt, 16.dp.toPx(), progressMap[id]?.mastery ?: MasteryLevel.UNTESTED, false)
         }
         rightPts.forEach { (id, pt) ->
-            drawBlueprintNode(id, pt, 18.dp.toPx(), progressMap[id]?.mastery ?: MasteryLevel.UNTESTED, false)
+            drawBlueprintNode(id, pt, 16.dp.toPx(), progressMap[id]?.mastery ?: MasteryLevel.UNTESTED, false)
         }
-        drawBlueprintNode(centerId, center, 28.dp.toPx(), centerLevel, true)
+        drawBlueprintNode(centerId, center, 26.dp.toPx(), centerLevel, true)
     }
 }

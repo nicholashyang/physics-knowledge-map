@@ -635,7 +635,10 @@ fun GradingConfirmationCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
                     MasteryLevelRing(level = currentLevel, size = 34.dp, strokeWidth = 2.6.dp, onOled = true)
                     Text(currentLevel.shortLabel, style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = OledTextMuted)
                 }
@@ -645,7 +648,10 @@ fun GradingConfirmationCard(
                         .height(2.dp)
                         .background(OledSignalRed)
                 )
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
                     MasteryLevelRing(level = proposal.proposedLevel, size = 38.dp, strokeWidth = 3.dp, onOled = true)
                     Text(proposal.proposedLevel.shortLabel, style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = OledTextPrimary)
                 }

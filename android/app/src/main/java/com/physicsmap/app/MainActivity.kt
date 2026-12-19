@@ -171,6 +171,10 @@ private fun PhysicsMapApp(
                         vm.updateMapFilter(MapFilterState(statusFilter = "FALSE_KNOWN", isListMode = true))
                         navController.navigate("map") { launchSingleTop = true }
                     },
+                    onBridgesClick = {
+                        vm.updateMapFilter(MapFilterState(selectedTier = "interface", isListMode = false))
+                        navController.navigate("map") { launchSingleTop = true }
+                    },
                 )
             }
 

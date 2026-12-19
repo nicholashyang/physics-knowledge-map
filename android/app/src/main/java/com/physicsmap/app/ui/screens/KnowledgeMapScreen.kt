@@ -32,10 +32,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Search
@@ -266,7 +266,7 @@ fun KnowledgeMapScreen(
                         )
                         ToggleIconButton(
                             selected = filter.isListMode,
-                            icon = Icons.Rounded.FormatListBulleted,
+                            icon = Icons.AutoMirrored.Rounded.FormatListBulleted,
                             contentDescription = "列表模式",
                             onClick = { onFilterChange(filter.copy(isListMode = true)) },
                         )
@@ -488,7 +488,7 @@ private fun FractalTreeCanvasView(
             maxDepth = 3,
             maxPrimaryBranches = 10,
             maxChildrenPerBranch = 3,
-            baseRadius = 152f,
+            baseRadius = 118f,
         )
     }
     val placementMap = remember(scene) { scene.placements.associateBy { it.node.id } }
@@ -530,7 +530,7 @@ private fun FractalTreeCanvasView(
                 }
                 .pointerInput(scene, animatedPan, animatedZoom, canvasSize) {
                     detectTapGestures { tapPos ->
-                        val cx = canvasSize.width / 2f + animatedPan.x
+                        val cx = canvasSize.width / 2f + animatedPan.x - 16.dp.toPx()
                         val cy = canvasSize.height / 2f + animatedPan.y - 16.dp.toPx()
                         val hit = scene.placements.minByOrNull { p ->
                             val sx = cx + p.x * animatedZoom * density
@@ -554,7 +554,7 @@ private fun FractalTreeCanvasView(
         ) {
             val w = size.width
             val h = size.height
-            val cx = w / 2f + animatedPan.x
+            val cx = w / 2f + animatedPan.x - 16.dp.toPx()
             val cy = h / 2f + animatedPan.y - 16.dp.toPx()
             val scaleUnit = animatedZoom * density
 
@@ -572,7 +572,7 @@ private fun FractalTreeCanvasView(
 
             // 2. Concentric subtle fractal range rings around auto-focused origin
             for (ringIdx in 1..3) {
-                val r = 152f * ringIdx * 0.92f * scaleUnit
+                val r = 118f * ringIdx * 0.92f * scaleUnit
                 drawCircle(
                     color = OledArcDim.copy(alpha = 0.24f),
                     radius = r,

@@ -19,6 +19,16 @@
     /* Keep multiline delimiters in one text node for KaTeX. */
     #message { white-space: pre-wrap; }
     .katex { white-space: normal; }
+    /* Let a long fraction scroll on its own when the reading pane narrows. */
+    span:not(.katex-display) > .katex {
+      display: inline-block;
+      box-sizing: border-box;
+      padding-inline-end: 0.16em;
+      max-width: 100%;
+      overflow-x: auto;
+      overflow-y: hidden;
+      vertical-align: middle;
+    }
     .katex-display { overflow-x: auto; overflow-y: hidden; margin: 8px 0; }
     code {
       font-family: 'Source Code Pro', monospace;

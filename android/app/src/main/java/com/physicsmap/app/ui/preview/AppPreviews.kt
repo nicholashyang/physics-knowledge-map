@@ -1,7 +1,11 @@
 package com.physicsmap.app.ui.preview
 
+import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.physicsmap.app.ai.ProviderConfig
 import com.physicsmap.app.viewmodel.ProviderState
 import com.physicsmap.app.data.local.ExamMessageEntity
@@ -22,7 +26,9 @@ import com.physicsmap.app.ui.screens.MapFilterState
 import com.physicsmap.app.ui.screens.NodeDetailScreen
 import com.physicsmap.app.ui.screens.OralExaminerScreen
 import com.physicsmap.app.ui.screens.SettingsScreen
+import com.physicsmap.app.ui.theme.LocalHardwareColors
 import com.physicsmap.app.ui.theme.PhysicsKnowledgeMapTheme
+import com.physicsmap.app.ui.windowLayout
 
 private val previewDomains = listOf(
     PhysicsDomain("01_Foundations", "公共数学物理与高阶底座", "Foundations", "F", 1),
@@ -115,11 +121,17 @@ private val previewBridges = listOf(
     ConceptualBridge("B1", "桥梁 1 · 重整化群与有效场论 (RG & EFT)", listOf("F3.5", "QCD3.1", "CM3.1")),
 )
 
+@Composable
+private fun previewSplit() = with(LocalConfiguration.current) {
+    windowLayout(screenWidthDp.dp, screenHeightDp.dp, null).split
+}
+
+@Preview(name = "Dashboard (Unfolded)", widthDp = 720, heightDp = 840, showBackground = true)
 @Preview(name = "1. Dashboard (Light Chassis)", widthDp = 390, heightDp = 884, showBackground = true)
 @Composable
 fun DashboardLightPreview() {
     PhysicsKnowledgeMapTheme(ThemeMode.LIGHT_CHASSIS) {
-        DashboardScreen(previewMetrics, {}, {}, {}, {})
+        DashboardScreen(previewMetrics, {}, {}, {}, {}, wide = previewSplit() != null)
     }
 }
 
@@ -131,20 +143,27 @@ fun DashboardDarkPreview() {
     }
 }
 
+@Preview(name = "Knowledge Map (Unfolded)", widthDp = 720, heightDp = 840, showBackground = true)
 @Preview(name = "2. Knowledge Map (Domains)", widthDp = 390, heightDp = 884, showBackground = true)
 @Composable
 fun KnowledgeMapPreview() {
     PhysicsKnowledgeMapTheme(ThemeMode.LIGHT_CHASSIS) {
+        val split = previewSplit()
         KnowledgeMapScreen(
+            modifier = Modifier.background(LocalHardwareColors.current.chassisBackground),
             domains = previewDomains,
             modules = emptyList(),
             allNodes = previewNodes,
             progressMap = previewProgress,
             focusedNodeId = "F1.4",
-            filter = MapFilterState(),
+            filter = MapFilterState(isListMode = split != null),
             onFilterChange = {},
             onSelectNode = {},
             onOpenNodeDetail = {},
+            split = split,
+            readingPath = emptyList(),
+            onCloseNode = {},
+            detail = { node, back -> PreviewDetail(node, back) },
         )
     }
 }
@@ -153,19 +172,24 @@ fun KnowledgeMapPreview() {
 @Composable
 fun NodeDetailF14Preview() {
     PhysicsKnowledgeMapTheme(ThemeMode.LIGHT_CHASSIS) {
-        NodeDetailScreen(
-            node = previewF14,
-            progress = previewProgress["F1.4"]!!,
-            progressMap = previewProgress,
-            bridges = previewBridges,
-            onBack = {},
-            onJumpToNode = {},
-            onSetMastery = {},
-            onToggleBlocking = {},
-            onToggleFalseKnown = {},
-            onStartOralExam = {},
-        )
+        PreviewDetail(previewF14) {}
     }
+}
+
+@Composable
+private fun PreviewDetail(node: PhysicsNode, onBack: (() -> Unit)?) {
+    NodeDetailScreen(
+        node = node,
+        progress = previewProgress[node.id] ?: NodeProgress(node.id),
+        progressMap = previewProgress,
+        bridges = previewBridges,
+        onBack = onBack,
+        onJumpToNode = {},
+        onSetMastery = {},
+        onToggleBlocking = {},
+        onToggleFalseKnown = {},
+        onStartOralExam = {},
+    )
 }
 
 @Preview(name = "4. Oral Examiner (F1.4)", widthDp = 390, heightDp = 884, showBackground = true)
@@ -201,12 +225,15 @@ fun OralExaminerPreview() {
     }
 }
 
+@Preview(name = "Settings (Unfolded)", widthDp = 840, heightDp = 760, showBackground = true)
 @Preview(name = "5. Settings (BYOK & Sync)", widthDp = 390, heightDp = 884, showBackground = true)
 @Composable
 fun SettingsPreview() {
     val profiles = ProviderConfig.defaults()
     PhysicsKnowledgeMapTheme(ThemeMode.LIGHT_CHASSIS) {
         SettingsScreen(
+            modifier = Modifier.background(LocalHardwareColors.current.chassisBackground),
+            split = previewSplit(),
             update = com.physicsmap.app.update.UpdateState(automatic = true),
             onAutomaticUpdate = {},
             onCheckUpdate = {},

@@ -7,6 +7,7 @@ import com.physicsmap.app.data.model.AiProviderProtocol.GOOGLE_GEMINI
 import com.physicsmap.app.data.model.AiProviderProtocol.OPENAI
 import com.physicsmap.app.data.model.AiProviderProtocol.OPENAI_COMPATIBLE
 import com.physicsmap.app.data.model.OpenAiEndpoint
+import com.physicsmap.app.data.model.ReasoningEffort
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -56,23 +57,29 @@ object AiProtocolCodec {
         val model = profile.model.trim()
         val key = apiKey.trim()
         val request = Request.Builder()
+        // Keep connection probes small and independent of the oral exam's reasoning setting.
+        val effort = when {
+            !ping -> profile.reasoningEffort
+            profile.protocol == OPENAI && model == "gpt-6-luna" -> ReasoningEffort.NONE
+            else -> null
+        }
         if (!ping) request.header("Accept", "text/event-stream")
         val payload = when (profile.protocol) {
             OPENAI, OPENAI_COMPATIBLE -> {
                 request.url("$base/${profile.endpoint.path}")
                 if (key.isNotEmpty()) request.header("Authorization", "Bearer $key")
-                openAiPayload(profile, system, history, ping)
+                openAiPayload(profile, system, history, ping, effort)
             }
             GOOGLE_GEMINI -> {
                 val operation = if (ping) "generateContent" else "streamGenerateContent?alt=sse"
                 request.url("$base/models/$model:$operation").header("x-goog-api-key", key)
-                buildGeminiPayload(system, history)
+                buildGeminiPayload(system, history, effort)
             }
             ANTHROPIC_CLAUDE -> {
                 request.url("$base/messages")
                     .header("x-api-key", key)
                     .header("anthropic-version", "2023-06-01")
-                buildAnthropicPayload(model, system, history, ping)
+                buildAnthropicPayload(model, system, history, ping, effort)
             }
         }
         return request.post(payload.toString().toRequestBody(jsonMediaType)).build()
@@ -83,6 +90,7 @@ object AiProtocolCodec {
         system: String,
         history: List<ChatTurn>,
         ping: Boolean,
+        effort: ReasoningEffort?,
     ): JsonObject = buildJsonObject {
         val official = profile.protocol == OPENAI
         val responses = profile.responses
@@ -94,9 +102,14 @@ object AiProtocolCodec {
             // Custom Chat Completions servers vary in their support for token limits.
             if (responses) put("max_output_tokens", 512)
             else if (official) put("max_completion_tokens", 512)
-            if (official && model == "gpt-6-luna") {
-                if (responses) put("reasoning", buildJsonObject { put("effort", "none") })
-                else put("reasoning_effort", "none")
+        }
+        if (effort != null) {
+            val value = effort.name.lowercase()
+            when {
+                responses -> put("reasoning", buildJsonObject { put("effort", value) })
+                ProviderConfig.isDeepSeek(profile) && effort == ReasoningEffort.NONE ->
+                    put("thinking", buildJsonObject { put("type", "disabled") })
+                else -> put("reasoning_effort", value)
             }
         }
         if (responses && system.isNotBlank()) put("instructions", system)
@@ -126,8 +139,15 @@ object AiProtocolCodec {
         })
     }
 
-    fun buildGeminiPayload(systemPrompt: String, history: List<ChatTurn>): JsonObject =
+    fun buildGeminiPayload(
+        systemPrompt: String,
+        history: List<ChatTurn>,
+        effort: ReasoningEffort? = null,
+    ): JsonObject =
         buildJsonObject {
+            if (effort != null) put("generationConfig", buildJsonObject {
+                put("thinkingConfig", buildJsonObject { put("thinkingLevel", effort.name) })
+            })
             if (systemPrompt.isNotBlank()) put("systemInstruction", buildJsonObject {
                 put("parts", buildJsonArray {
                     addJsonObject { put("text", systemPrompt) }
@@ -155,8 +175,15 @@ object AiProtocolCodec {
             })
         }
 
-    fun buildAnthropicPayload(model: String, systemPrompt: String, history: List<ChatTurn>, ping: Boolean = false): JsonObject =
+    fun buildAnthropicPayload(
+        model: String,
+        systemPrompt: String,
+        history: List<ChatTurn>,
+        ping: Boolean = false,
+        effort: ReasoningEffort? = null,
+    ): JsonObject =
         buildJsonObject {
+            if (effort != null) put("output_config", buildJsonObject { put("effort", effort.name.lowercase()) })
             put("model", model)
             put("max_tokens", if (ping) 512 else 4096)
             put("stream", !ping)

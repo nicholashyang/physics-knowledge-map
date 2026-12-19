@@ -2,14 +2,13 @@ package com.physicsmap.app.ui.screens
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import com.physicsmap.app.graph.Track
-import com.physicsmap.app.ui.theme.OledSignalRed
+import com.physicsmap.app.ui.theme.HardwareColors
 
 /** Measured once in layout coordinates. Each frame reuses the same path in either direction. */
 internal class CircuitTrace(private val track: Track) {
@@ -22,7 +21,14 @@ internal class CircuitTrace(private val track: Track) {
     private val prefix = Path()
     private val trail = Path()
 
-    fun draw(scope: DrawScope, fraction: Float, heat: Float, main: Boolean, showHead: Boolean) = with(scope) {
+    fun draw(
+        scope: DrawScope,
+        hw: HardwareColors,
+        fraction: Float,
+        heat: Float,
+        main: Boolean,
+        showHead: Boolean,
+    ) = with(scope) {
         if (fraction <= 0f) return@with
         val distance = measure.length * fraction
         val line = if (fraction >= 1f) path else {
@@ -30,13 +36,12 @@ internal class CircuitTrace(private val track: Track) {
             measure.getSegment(0f, distance, prefix)
             prefix
         }
-        val resting = if (main) OledSignalRed else Color(0xFF69737F)
-        val ink = lerp(resting, OledSignalRed, heat)
+        val ink = if (main) hw.signalRed else lerp(hw.circuitTrace, hw.signalRed, heat)
         if (heat > 0f) {
-            drawPath(line, OledSignalRed, alpha = 0.15f * heat, style = Stroke(6f))
+            drawPath(line, hw.signalRed, alpha = 0.15f * heat, style = Stroke(6f))
         }
         drawPath(line, ink, style = Stroke(if (main) 1.9f else 1.35f + 0.5f * heat))
-        val padColor = if (main) ink else lerp(Color(0xFFA5ADB6), OledSignalRed, heat)
+        val padColor = if (main) ink else lerp(hw.inkMuted, hw.signalRed, heat)
         val points = track.points
         fun pad(at: Offset, towards: Offset) {
             val delta = towards - at
@@ -52,24 +57,25 @@ internal class CircuitTrace(private val track: Track) {
             val intensity = heat * (distance / 6f).coerceAtMost(1f)
             trail.reset()
             measure.getSegment((distance - 16f).coerceAtLeast(0f), distance, trail)
-            drawPath(trail, Color(0xFFFFB39D), alpha = intensity, style = Stroke(2f))
+            drawPath(trail, lerp(hw.signalRed, hw.inkPrimary, 0.6f), alpha = intensity, style = Stroke(2f))
             val glow = Brush.radialGradient(
-                listOf(OledSignalRed, OledSignalRed.copy(alpha = 0f)), center = head, radius = 13f,
+                listOf(hw.signalRed, hw.signalRed.copy(alpha = 0f)), center = head, radius = 13f,
             )
             drawCircle(glow, 13f, head, alpha = intensity * 0.9f)
-            drawCircle(Color(0xFFFFF2DA), 2.5f, head, alpha = intensity)
+            drawCircle(hw.inkPrimary, 2.5f, head, alpha = intensity)
         }
     }
 }
 
 internal fun DrawScope.drawBundle(
     traces: List<CircuitTrace>,
+    hw: HardwareColors,
     fraction: Float = 1f,
     heat: Float = 0f,
     trunk: Boolean = false,
 ) {
     for ((index, trace) in traces.withIndex()) {
         val centerLane = index == traces.size / 2
-        trace.draw(this, fraction, heat, trunk && centerLane, centerLane)
+        trace.draw(this, hw, fraction, heat, trunk && centerLane, centerLane)
     }
 }

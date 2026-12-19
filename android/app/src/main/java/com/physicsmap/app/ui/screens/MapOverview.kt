@@ -77,11 +77,7 @@ import com.physicsmap.app.graph.chipTracks
 import com.physicsmap.app.graph.mapGroups
 import com.physicsmap.app.ui.components.DomainPhysicsEmblem
 import com.physicsmap.app.ui.components.drawSegmentedRing
-import com.physicsmap.app.ui.theme.OledArcDim
-import com.physicsmap.app.ui.theme.OledGridDot
-import com.physicsmap.app.ui.theme.OledPitchBlack
-import com.physicsmap.app.ui.theme.OledSignalRed
-import com.physicsmap.app.ui.theme.OledTextPrimary
+import com.physicsmap.app.ui.theme.LocalHardwareColors
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
@@ -101,6 +97,7 @@ internal fun MapOverview(
     onShowDomains: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val hw = LocalHardwareColors.current
     val groups = remember(domains, modules, nodes) { mapGroups(null, domains, modules, nodes) }
     val scope = rememberCoroutineScope()
     val motion = remember(scope, groups) { MapMotion(scope, groups.firstOrNull { it.id == domain?.id }) }
@@ -125,14 +122,14 @@ internal fun MapOverview(
         } else {
             Row(
                 modifier = Modifier.padding(top = 8.dp)
-                    .clip(CircleShape).background(Color(0xFF15171C)).border(1.dp, OledArcDim, CircleShape),
+                    .clip(CircleShape).background(hw.moduleSurface).border(1.dp, hw.hairline, CircleShape),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 IconButton(onClick = { onShowList(true) }) {
-                    Icon(Icons.Rounded.Search, contentDescription = "搜索", tint = OledTextPrimary)
+                    Icon(Icons.Rounded.Search, contentDescription = "搜索", tint = hw.inkPrimary)
                 }
                 IconButton(onClick = { onShowList(false) }) {
-                    Icon(Icons.AutoMirrored.Rounded.FormatListBulleted, contentDescription = "列表模式", tint = OledTextPrimary)
+                    Icon(Icons.AutoMirrored.Rounded.FormatListBulleted, contentDescription = "列表模式", tint = hw.inkPrimary)
                 }
             }
         }
@@ -152,7 +149,7 @@ internal fun MapOverview(
             }
             // Keep the same pointer target alive when the header and the map change levels.
             Box(Modifier.fillMaxSize().mapGestures(motion, groups, layout)) {
-                Canvas(Modifier.fillMaxSize()) { drawMapGrid() }
+                Canvas(Modifier.fillMaxSize()) { drawMapGrid(hw.microDot) }
                 if (inTree && tree != null) {
                     ModuleTree(tree, motion, domain?.id == tree.domain.id, onEnter)
                 } else {
@@ -267,6 +264,7 @@ private fun DomainMap(
     wires: List<List<CircuitTrace>>,
     tree: ModuleBoard?,
 ) {
+    val hw = LocalHardwareColors.current
     val focus = tree?.domain
     val diameter = layout.diameter.dp
     fun power() = DomainTiming.power(motion.progress)
@@ -285,9 +283,9 @@ private fun DomainMap(
                 scale(scale, scale, Offset.Zero)
             }) {
                 for ((index, group) in groups.withIndex()) {
-                    drawBundle(wires[index])
+                    drawBundle(wires[index], hw)
                     if (group == focus) {
-                        drawBundle(wires[index], power(), heat = (1f - zoom() * 2).coerceAtLeast(0f))
+                        drawBundle(wires[index], hw, power(), heat = (1f - zoom() * 2).coerceAtLeast(0f))
                     }
                 }
             }
@@ -302,10 +300,10 @@ private fun DomainMap(
                     scaleY = scaleX
                 }
                 .graphicsLayer { alpha = 1f - zoom() }
-                .background(OledPitchBlack, ChipShape).border(1.5.dp, TraceColor, ChipShape),
+                .background(hw.chassisBackground, ChipShape).border(1.5.dp, hw.circuitTrace, ChipShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Rounded.Hub, contentDescription = null, tint = OledSignalRed, modifier = Modifier.size(diameter * 0.39f))
+            Icon(Icons.Rounded.Hub, contentDescription = null, tint = hw.signalRed, modifier = Modifier.size(diameter * 0.39f))
         }
         for (group in groups) {
             val active = group == focus
@@ -342,40 +340,40 @@ private fun DomainIcon(
     modifier: Modifier = Modifier,
     fraction: Float = 0f,
 ) {
+    val hw = LocalHardwareColors.current
     Box(
         modifier.size(diameter)
             .clip(CircleShape)
             .drawBehind {
                 val power = energy()
-                drawRect(lerp(Color(0xFF171A20), Color(0xFF351819), power))
+                drawRect(lerp(hw.moduleSurface, hw.signalRed, power * 0.14f))
                 val stroke = 2.5.dp.toPx()
                 drawSegmentedRing(
                     center = center,
                     radius = (size.minDimension - stroke) / 2,
                     strokePx = stroke,
                     fraction = fraction,
-                    track = lerp(TraceColor, OledSignalRed, power),
-                    highlight = lerp(OledTextPrimary, OledSignalRed, power),
+                    track = lerp(hw.circuitTrace, hw.signalRed, power),
+                    highlight = lerp(hw.inkPrimary, hw.signalRed, power),
                 )
             }
             .semantics { contentDescription = description }
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        DomainPhysicsEmblem(id, size = diameter * 0.58f, tint = OledTextPrimary, accent = OledSignalRed)
+        DomainPhysicsEmblem(id, size = diameter * 0.58f)
     }
 }
 
-private val TraceColor = Color(0xFF656B76)
 private val ChipShape = CutCornerShape(topStart = 7.dp, bottomEnd = 7.dp)
 
-private fun DrawScope.drawMapGrid() {
+private fun DrawScope.drawMapGrid(dotColor: Color) {
     val step = 22.dp.toPx()
     var y = center.y % step
     while (y < size.height) {
         var x = center.x % step
         while (x < size.width) {
-            drawCircle(OledGridDot, 0.9.dp.toPx(), Offset(x, y))
+            drawCircle(dotColor, 0.9.dp.toPx(), Offset(x, y))
             x += step
         }
         y += step
@@ -389,6 +387,7 @@ private fun ModuleTree(
     entered: Boolean,
     onEnter: (MapGroup) -> Unit,
 ) {
+    val hw = LocalHardwareColors.current
     val layout = tree.layout
     val middle = tree.middle
     val timing = tree.timing
@@ -412,7 +411,7 @@ private fun ModuleTree(
                 for ((i, branch) in timing.branches.withIndex()) {
                     val power = branch.power(current)
                     if (power <= 0f) continue
-                    drawBundle(tree.wires[i], power, heat = 1f - branch.reveal(current), trunk = i in layout.trunk)
+                    drawBundle(tree.wires[i], hw, power, heat = 1f - branch.reveal(current), trunk = i in layout.trunk)
                 }
             }
         }
@@ -457,10 +456,10 @@ private fun ModuleTree(
                     .clip(ChipShape)
                     .drawBehind {
                         val reveal = stage.reveal(time())
-                        drawRect(lerp(Color(0xFF9E3028), Color(0xFF191C22), reveal))
-                        drawCircle(TraceColor, 1.6.dp.toPx(), Offset(8.dp.toPx(), 8.dp.toPx()))
+                        drawRect(lerp(hw.signalRed, hw.moduleSurface, reveal))
+                        drawCircle(hw.circuitTrace, 1.6.dp.toPx(), Offset(8.dp.toPx(), 8.dp.toPx()))
                     }
-                    .border(1.dp, TraceColor, ChipShape)
+                    .border(1.dp, hw.circuitTrace, ChipShape)
                     .semantics { contentDescription = group.title }
                     .clickable(enabled = entered && motion.targetOpen) { onEnter(group) },
                 contentAlignment = Alignment.Center,
@@ -469,7 +468,7 @@ private fun ModuleTree(
                     text = group.caption(),
                     fontSize = fontSize,
                     lineHeight = fontSize * 1.25f,
-                    color = OledTextPrimary,
+                    color = hw.inkPrimary,
                     fontWeight = FontWeight.Medium,
                     maxLines = 2,
                     textAlign = TextAlign.Center,

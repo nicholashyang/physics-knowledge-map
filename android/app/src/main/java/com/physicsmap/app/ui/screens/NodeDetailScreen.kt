@@ -61,7 +61,7 @@ fun NodeDetailScreen(
     progress: NodeProgress,
     progressMap: Map<String, NodeProgress>,
     bridges: List<ConceptualBridge>,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onJumpToNode: (String) -> Unit,
     onSetMastery: (MasteryLevel) -> Unit,
     onToggleBlocking: (Boolean) -> Unit,
@@ -91,7 +91,7 @@ fun NodeDetailScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    HardwareCard(
+                    if (onBack != null) HardwareCard(
                         modifier = Modifier.size(38.dp),
                         cornerRadius = 999.dp,
                     ) {

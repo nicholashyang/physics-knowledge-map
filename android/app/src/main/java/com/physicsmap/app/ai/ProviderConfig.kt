@@ -71,10 +71,13 @@ object ProviderConfig {
         return old
     }
 
+    fun isDeepSeek(profile: AiProviderProfile) = profile.protocol == OPENAI_COMPATIBLE &&
+        profile.baseUrl.trim().toHttpUrlOrNull()?.host == "api.deepseek.com"
+
     fun models(profile: AiProviderProfile): List<String> {
         val base = profile.baseUrl.trim().trimEnd('/')
         return when {
-            profile.protocol == OPENAI_COMPATIBLE && base.toHttpUrlOrNull()?.host == "api.deepseek.com" -> deepSeekModels
+            isDeepSeek(profile) -> deepSeekModels
             base == profile.protocol.defaultBaseUrl -> profile.protocol.presetModels
             else -> emptyList()
         }

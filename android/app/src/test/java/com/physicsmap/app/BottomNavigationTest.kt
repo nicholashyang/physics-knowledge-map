@@ -11,6 +11,7 @@ import android.view.WindowInsets
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -18,6 +19,10 @@ import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.core.view.allViews
 import androidx.lifecycle.ViewModelProvider
+import com.physicsmap.app.data.model.ThemeMode
+import com.physicsmap.app.ui.theme.DarkHardwareColors
+import com.physicsmap.app.ui.theme.HardwareColors
+import com.physicsmap.app.ui.theme.LightHardwareColors
 import com.physicsmap.app.update.PhysicsMapApplication
 import com.physicsmap.app.viewmodel.AppViewModel
 import java.time.Duration
@@ -40,7 +45,7 @@ import org.robolectric.shadows.ShadowChoreographer
 @OptIn(ExperimentalComposeUiApi::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "w320dp-h568dp-mdpi")
+@Config(sdk = [35], qualifiers = "w320dp-h568dp-notnight-mdpi")
 class BottomNavigationTest {
     @Test fun bottomControlsLeaveRoomForContentOnSmallScreens() {
         val bottomInset = 48
@@ -87,6 +92,32 @@ class BottomNavigationTest {
             fun assertAbove(content: Rect, bar: Rect) {
                 assertTrue("Expected $content above $bar", !content.isEmpty && !bar.isEmpty && content.bottom <= bar.top)
             }
+            fun frame() = Bitmap.createBitmap(root.view.width, root.view.height, Bitmap.Config.ARGB_8888).also {
+                root.view.draw(Canvas(it))
+            }
+            fun checkMapTheme(mode: ThemeMode, expected: HardwareColors) {
+                val before = vm.mapFilter.value
+                vm.setThemeMode(mode)
+                settle()
+                assertEquals(before, vm.mapFilter.value)
+                // Check the board itself, independently of the header and bottom bar.
+                val bitmap = frame()
+                val height = bitmap.height / 3
+                val pixels = IntArray(bitmap.width * height)
+                bitmap.getPixels(pixels, 0, bitmap.width, 0, height, bitmap.width, height)
+                for (color in listOf(expected.chassisBackground, expected.moduleSurface, expected.inkPrimary)) {
+                    assertTrue("Missing $color in $mode for $before", color.toArgb() in pixels)
+                }
+                if (!before.isListMode) {
+                    assertTrue(expected.circuitTrace.toArgb() in pixels)
+                    assertTrue(expected.signalRed.toArgb() in pixels)
+                }
+                val bar = menu()
+                assertEquals(expected.chassisBackground.toArgb(), bitmap.getPixel(0, bar.center.y.toInt()))
+                val barPixels = IntArray(bitmap.width * bar.height.toInt())
+                bitmap.getPixels(barPixels, 0, bitmap.width, 0, bar.top.toInt(), bitmap.width, bar.height.toInt())
+                assertTrue(expected.inkPrimary.toArgb() in barPixels)
+            }
 
             settle()
             applyInsets()
@@ -96,6 +127,8 @@ class BottomNavigationTest {
             assertAbove(list(), menu())
 
             click("图谱")
+            checkMapTheme(ThemeMode.NOTHING_DARK, DarkHardwareColors)
+            checkMapTheme(ThemeMode.LIGHT_CHASSIS, LightHardwareColors)
             val graph = vm.graph.value
             val first = graph.domains.first()
             val module = graph.modules.first { it.id == first.moduleIds.first() }
@@ -116,10 +149,6 @@ class BottomNavigationTest {
                 val titles = graph.modules.filter { it.id in first.moduleIds }.map { it.title }.toSet()
                 fun visibleModules() = nodes().count { node ->
                     node.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it in titles } == true
-                }
-                // Compare the whole screen, including the header and tab bar.
-                fun frame() = Bitmap.createBitmap(root.view.width, root.view.height, Bitmap.Config.ARGB_8888).also {
-                    root.view.draw(Canvas(it))
                 }
                 val top = button(first.name).boundsInRoot.center
                 val bottom = button(graph.domains[3].name).boundsInRoot.center
@@ -214,11 +243,14 @@ class BottomNavigationTest {
             settle()
             assertEquals(first.id, vm.mapFilter.value.selectedDomainId)
             assertNull(vm.mapFilter.value.selectedModuleId)
+            checkMapTheme(ThemeMode.NOTHING_DARK, DarkHardwareColors)
+            checkMapTheme(ThemeMode.SYSTEM, LightHardwareColors)
             val firstButton = button(module.title)
             gesture(root, firstButton.boundsInRoot.center)
             settle()
             assertEquals(module.id, vm.mapFilter.value.selectedModuleId)
             assertTrue(vm.mapFilter.value.isListMode)
+            checkMapTheme(ThemeMode.LIGHT_CHASSIS, LightHardwareColors)
             assertAbove(list(), menu())
             val members = graph.nodes.filter { it.moduleId == module.id }
             val row = nodes().first { node ->
@@ -255,6 +287,8 @@ class BottomNavigationTest {
             settle()
             assertNull(vm.mapFilter.value.selectedDomainId)
             click("列表模式")
+            checkMapTheme(ThemeMode.NOTHING_DARK, DarkHardwareColors)
+            checkMapTheme(ThemeMode.LIGHT_CHASSIS, LightHardwareColors)
             assertAbove(list(), preview())
             assertAbove(preview(), menu())
 

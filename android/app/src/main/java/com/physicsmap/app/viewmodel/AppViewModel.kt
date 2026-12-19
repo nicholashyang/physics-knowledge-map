@@ -3,6 +3,7 @@ package com.physicsmap.app.viewmodel
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.physicsmap.app.ai.AiStreamClient
 import com.physicsmap.app.ai.AiStreamEvent
@@ -45,7 +46,7 @@ data class DataTransferState(
     val failed: Boolean = false,
 )
 
-class AppViewModel(application: Application) : AndroidViewModel(application) {
+class AppViewModel(application: Application, private val savedState: SavedStateHandle) : AndroidViewModel(application) {
 
     private val db = AppDatabase.getInstance(application)
     private val keyStore = EncryptedKeyStoreRepository(application)
@@ -78,11 +79,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val _themeMode = MutableStateFlow(keyStore.getThemeMode())
     val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
 
-    private val _focusedNodeId = MutableStateFlow("F1.4")
-    val focusedNodeId: StateFlow<String> = _focusedNodeId.asStateFlow()
-
-    private val _mapFilter = MutableStateFlow(MapFilterState())
-    val mapFilter: StateFlow<MapFilterState> = _mapFilter.asStateFlow()
+    val focusedNodeId = savedState.getStateFlow("focusedNodeId", "F1.4")
+    val mapFilter = savedState.getStateFlow("mapFilter", MapFilterState())
 
     val providers = ProviderSettings(keyStore, viewModelScope, aiClient::testConnection)
     private val sessions = mutableMapOf<String, ExamSession>()
@@ -107,11 +105,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectNode(nodeId: String) {
-        _focusedNodeId.value = nodeId
+        savedState["focusedNodeId"] = nodeId
     }
 
     fun updateMapFilter(filter: MapFilterState) {
-        _mapFilter.value = filter
+        savedState["mapFilter"] = filter
     }
 
     fun setMastery(nodeId: String, level: MasteryLevel) {

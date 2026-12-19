@@ -162,7 +162,14 @@ data class AiProviderProfile(
     val baseUrl: String,
     val model: String,
     val endpoint: OpenAiEndpoint = OpenAiEndpoint.CHAT,
+    // An absent entry leaves the model's default untouched, including on older profiles.
+    val reasoningEfforts: Map<String, ReasoningEffort> = emptyMap(),
 )
+
+@Serializable
+enum class ReasoningEffort(val label: String) {
+    NONE("关闭"), LOW("低"), MEDIUM("中"), HIGH("高"), XHIGH("超高"), MAX("最大"),
+}
 
 @Serializable
 enum class OralExamTier(

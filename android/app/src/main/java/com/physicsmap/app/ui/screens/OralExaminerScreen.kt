@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,8 +37,6 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -74,6 +71,7 @@ import com.physicsmap.app.data.model.GradingProposal
 import com.physicsmap.app.data.model.MasteryLevel
 import com.physicsmap.app.data.model.OralExamTier
 import com.physicsmap.app.data.model.PhysicsNode
+import com.physicsmap.app.ui.ConfirmationDialog
 import com.physicsmap.app.ui.components.HardwareCard
 import com.physicsmap.app.ui.components.LatexMathView
 import com.physicsmap.app.ui.components.LedDot
@@ -103,6 +101,7 @@ fun OralExaminerScreen(
     onApplyGrading: (Long, GradingProposal) -> Unit,
     onClearHistory: () -> Unit,
     modifier: Modifier = Modifier,
+    compactHeight: Boolean = false,
 ) {
     val hw = LocalHardwareColors.current
     val context = LocalContext.current
@@ -111,14 +110,15 @@ fun OralExaminerScreen(
     var pendingCameraUri by rememberSaveable(node.id) { mutableStateOf<Uri?>(null) }
     val listState = rememberLazyListState()
     var confirmClear by remember(node.id) { mutableStateOf(false) }
-    if (confirmClear) AlertDialog(
-        onDismissRequest = { confirmClear = false },
-        title = { Text("清空 ${node.id} 的口试记录？") },
-        text = { Text("将停止当前回答，并删除这个节点的对话和已保存的照片。学习进度会保留。") },
-        confirmButton = {
-            TextButton(onClick = { confirmClear = false; onClearHistory() }) { Text("清空") }
+    if (confirmClear) ConfirmationDialog(
+        title = "清空 ${node.id} 的口试记录？",
+        message = "将停止当前回答，并删除这个节点的对话和已保存的照片。学习进度会保留。",
+        confirm = "清空",
+        onConfirm = {
+            confirmClear = false
+            onClearHistory()
         },
-        dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("取消") } },
+        onDismiss = { confirmClear = false },
     )
 
     val galleryLauncher = rememberLauncherForActivityResult(
@@ -158,17 +158,19 @@ fun OralExaminerScreen(
             .fillMaxSize()
             .background(hw.chassisBackground),
     ) {
-        // Top Recessed Pitch-Black OLED 3-Tier Signal Rail
+        // With the keyboard and a pending photo the cover display can have less than
+        // 260 dp left. Keep all three levels reachable and reserve space for the reply.
+        val spacing = if (compactHeight) 4.dp else 10.dp
         OledBay(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = spacing),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(horizontal = 12.dp, vertical = spacing),
+                verticalArrangement = Arrangement.spacedBy(spacing),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -250,7 +252,7 @@ fun OralExaminerScreen(
                                 inactiveColor = OledArcDim,
                             )
                             Text(
-                                text = "${tier.code} ${tier.label}",
+                                text = if (compactHeight) tier.code else "${tier.code} ${tier.label}",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontSize = 10.sp,
                                 color = if (isCurrent) OledTextPrimary else OledTextMuted,
@@ -417,7 +419,7 @@ fun OralExaminerScreen(
                             modifier = Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Row(
+                            if (!compactHeight || streamingText.isBlank()) Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
@@ -453,7 +455,7 @@ fun OralExaminerScreen(
                     contentDescription = "待发送草稿",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(if (compactHeight) 28.dp else 44.dp)
                         .clip(RoundedCornerShape(6.dp)),
                 )
                 Text(
@@ -548,7 +550,7 @@ fun OralExaminerScreen(
                         BasicTextField(
                             value = inputText,
                             onValueChange = { inputText = it },
-                            maxLines = 4,
+                            maxLines = if (compactHeight) 1 else 4,
                             textStyle = TextStyle(color = hw.inkPrimary, fontSize = 14.sp),
                             cursorBrush = SolidColor(hw.signalRed),
                             modifier = Modifier.fillMaxWidth(),

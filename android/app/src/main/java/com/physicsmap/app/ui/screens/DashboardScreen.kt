@@ -6,14 +6,18 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -61,11 +65,34 @@ fun DashboardScreen(
     onFalseKnownsClick: () -> Unit,
     modifier: Modifier = Modifier,
     onBridgesClick: () -> Unit = onSearchClick,
+    wide: Boolean = false,
 ) {
     val hw = LocalHardwareColors.current
 
+    @Composable
+    fun Alerts(tile: Modifier) {
+        AlertMetricTile(
+            title = "P0 阻塞",
+            count = metrics.blockingGapCount,
+            icon = Icons.Rounded.WarningAmber,
+            hasAlert = metrics.blockingGapCount > 0,
+            onClick = onBlockingGapsClick,
+            modifier = tile,
+        )
+        AlertMetricTile(
+            title = "伪熟练",
+            count = metrics.falseKnownCount,
+            icon = Icons.Rounded.SyncProblem,
+            hasAlert = metrics.falseKnownCount > 0,
+            onClick = onFalseKnownsClick,
+            modifier = tile,
+        )
+    }
+
     LazyColumn(
         modifier = modifier
+            .wrapContentWidth()
+            .widthIn(max = if (wide) 1120.dp else 600.dp)
             .fillMaxSize()
             .background(hw.chassisBackground),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
@@ -115,182 +142,27 @@ fun DashboardScreen(
             }
         }
 
-        // Hero Recessed Pitch-Black OLED Telemetry Bay
         item {
-            OledBay(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+            if (wide) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Top,
+                    CoveragePanel(metrics, Modifier.weight(2f))
+                    Column(
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                LedDot(active = true, size = 6.dp, activeColor = OledSignalRed)
-                                Text(
-                                    text = "CALIBRATED",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = OledTextMuted,
-                                )
-                            }
-                            Row(verticalAlignment = Alignment.Bottom) {
-                                Text(
-                                    text = metrics.calibratedNodes.toString().padStart(2, '0'),
-                                    style = MaterialTheme.typography.displayLarge,
-                                    color = OledTextPrimary,
-                                )
-                                Text(
-                                    text = " / ${metrics.totalNodes}",
-                                    style = MaterialTheme.typography.displaySmall,
-                                    color = OledTextMuted,
-                                    modifier = Modifier.padding(bottom = 5.dp),
-                                )
-                            }
-                        }
-
-                        // Compact radial coverage gauge inside OLED bay
-                        val ratio = if (metrics.totalNodes > 0) {
-                            metrics.calibratedNodes.toFloat() / metrics.totalNodes.toFloat()
-                        } else 0f
-                        Box(
-                            modifier = Modifier.size(56.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Canvas(modifier = Modifier.fillMaxSize()) {
-                                val stroke = 4.dp.toPx()
-                                val rad = (size.minDimension - stroke) / 2f
-                                drawCircle(
-                                    color = OledArcDim,
-                                    radius = rad,
-                                    style = androidx.compose.ui.graphics.drawscope.Stroke(stroke),
-                                )
-                                drawArc(
-                                    color = if (ratio > 0f) OledSignalRed else OledTextMuted,
-                                    startAngle = -90f,
-                                    sweepAngle = (ratio * 360f).coerceAtLeast(if (ratio > 0f) 6f else 0f),
-                                    useCenter = false,
-                                    topLeft = Offset(stroke / 2f, stroke / 2f),
-                                    size = Size(size.width - stroke, size.height - stroke),
-                                    style = androidx.compose.ui.graphics.drawscope.Stroke(
-                                        stroke,
-                                        cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                                    ),
-                                )
-                            }
-                            Text(
-                                text = "${(ratio * 100).toInt()}%",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = OledTextPrimary,
-                            )
-                        }
-                    }
-
-                    // L0–L4 discrete dot-matrix spectrum histogram (graphic-first)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.Bottom,
-                    ) {
-                        val levels = listOf(
-                            MasteryLevel.UNTESTED,
-                            MasteryLevel.L0,
-                            MasteryLevel.L1,
-                            MasteryLevel.L2,
-                            MasteryLevel.L3,
-                            MasteryLevel.L4,
-                        )
-                        val maxCount = (metrics.levelCounts.values.maxOrNull() ?: 1).coerceAtLeast(1)
-                        for (lv in levels) {
-                            val count = metrics.levelCounts[lv] ?: 0
-                            val litRows = if (count == 0) 0 else ((count.toFloat() / maxCount) * 6).toInt().coerceIn(1, 6)
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(3.dp),
-                            ) {
-                                Text(
-                                    text = "$count",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (count > 0) OledTextPrimary else OledTextMuted,
-                                    fontSize = 10.sp,
-                                )
-                                for (row in 5 downTo 0) {
-                                    val lit = row < litRows
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(4.dp)
-                                            .clip(RoundedCornerShape(1.5.dp))
-                                            .background(
-                                                when {
-                                                    !lit -> OledArcDim.copy(alpha = 0.45f)
-                                                    lv == MasteryLevel.L1 -> OledSignalRed
-                                                    lv == MasteryLevel.UNTESTED -> OledTextMuted
-                                                    else -> OledTextPrimary
-                                                }
-                                            )
-                                    )
-                                }
-                                Text(
-                                    text = lv.shortLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = OledTextMuted,
-                                    fontSize = 10.sp,
-                                )
-                            }
-                        }
-                    }
-
-                    // 3-segment proportional tier bar (176 · 130 · 34)
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ProportionalTierBar(
-                            core = metrics.coreCount,
-                            branch = metrics.branchCount,
-                            iface = metrics.interfaceCount,
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            TierStatBadge(dotColor = OledSignalRed, count = metrics.coreCount, label = "核心")
-                            TierStatBadge(dotColor = OledTextPrimary, count = metrics.branchCount, label = "分支")
-                            TierStatBadge(dotColor = OledTextMuted, count = metrics.interfaceCount, label = "跨界")
-                        }
+                        Alerts(Modifier.weight(1f))
                     }
                 }
-            }
-        }
-
-        // Twin Graphic Alert Tiles: P0 Blocking Gaps & False Knowns
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                AlertMetricTile(
-                    title = "P0 阻塞",
-                    count = metrics.blockingGapCount,
-                    icon = Icons.Rounded.WarningAmber,
-                    hasAlert = metrics.blockingGapCount > 0,
-                    onClick = onBlockingGapsClick,
-                    modifier = Modifier.weight(1f),
-                )
-                AlertMetricTile(
-                    title = "伪熟练",
-                    count = metrics.falseKnownCount,
-                    icon = Icons.Rounded.SyncProblem,
-                    hasAlert = metrics.falseKnownCount > 0,
-                    onClick = onFalseKnownsClick,
-                    modifier = Modifier.weight(1f),
-                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CoveragePanel(metrics, Modifier.fillMaxWidth())
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Alerts(Modifier.weight(1f))
+                    }
+                }
             }
         }
 
@@ -316,28 +188,182 @@ fun DashboardScreen(
             }
         }
 
-        // 7 strictly equal domain tiles (2-column grid; last odd tile paired cleanly with compact total card)
+        // The bridge fills the eighth slot at both widths.
         val stats = metrics.domainStats
-        val rows = stats.chunked(2)
+        val rows = stats.chunked(if (wide) 4 else 2)
         items(rows.size) { rowIdx ->
-            val pair = rows[rowIdx]
+            val row = rows[rowIdx]
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                pair.forEach { ds ->
+                row.forEach { ds ->
                     DomainHardwareTile(
                         stats = ds,
                         onClick = { onDomainClick(ds.domain.id) },
                         modifier = Modifier.weight(1f),
                     )
                 }
-                if (pair.size == 1) {
+                if (rowIdx == rows.lastIndex) {
                     ConceptualBridgesTile(
                         interfaceCount = metrics.interfaceCount,
                         onClick = onBridgesClick,
                         modifier = Modifier.weight(1f),
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CoveragePanel(metrics: DashboardMetrics, modifier: Modifier) {
+    OledBay(modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        LedDot(active = true, size = 6.dp, activeColor = OledSignalRed)
+                        Text(
+                            text = "CALIBRATED",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = OledTextMuted,
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            text = metrics.calibratedNodes.toString().padStart(2, '0'),
+                            style = MaterialTheme.typography.displayLarge,
+                            color = OledTextPrimary,
+                        )
+                        Text(
+                            text = " / ${metrics.totalNodes}",
+                            style = MaterialTheme.typography.displaySmall,
+                            color = OledTextMuted,
+                            modifier = Modifier.padding(bottom = 5.dp),
+                        )
+                    }
+                }
+
+                // Compact radial coverage gauge inside OLED bay
+                val ratio = if (metrics.totalNodes > 0) {
+                    metrics.calibratedNodes.toFloat() / metrics.totalNodes.toFloat()
+                } else 0f
+                Box(
+                    modifier = Modifier.size(56.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val stroke = 4.dp.toPx()
+                        val rad = (size.minDimension - stroke) / 2f
+                        drawCircle(
+                            color = OledArcDim,
+                            radius = rad,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(stroke),
+                        )
+                        drawArc(
+                            color = if (ratio > 0f) OledSignalRed else OledTextMuted,
+                            startAngle = -90f,
+                            sweepAngle = (ratio * 360f).coerceAtLeast(if (ratio > 0f) 6f else 0f),
+                            useCenter = false,
+                            topLeft = Offset(stroke / 2f, stroke / 2f),
+                            size = Size(size.width - stroke, size.height - stroke),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                stroke,
+                                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                            ),
+                        )
+                    }
+                    Text(
+                        text = "${(ratio * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = OledTextPrimary,
+                    )
+                }
+            }
+
+            // L0–L4 discrete dot-matrix spectrum histogram (graphic-first)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                val levels = listOf(
+                    MasteryLevel.UNTESTED,
+                    MasteryLevel.L0,
+                    MasteryLevel.L1,
+                    MasteryLevel.L2,
+                    MasteryLevel.L3,
+                    MasteryLevel.L4,
+                )
+                val maxCount = (metrics.levelCounts.values.maxOrNull() ?: 1).coerceAtLeast(1)
+                for (lv in levels) {
+                    val count = metrics.levelCounts[lv] ?: 0
+                    val litRows = if (count == 0) 0 else ((count.toFloat() / maxCount) * 6).toInt().coerceIn(1, 6)
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Text(
+                            text = "$count",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (count > 0) OledTextPrimary else OledTextMuted,
+                            fontSize = 10.sp,
+                        )
+                        for (row in 5 downTo 0) {
+                            val lit = row < litRows
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(1.5.dp))
+                                    .background(
+                                        when {
+                                            !lit -> OledArcDim.copy(alpha = 0.45f)
+                                            lv == MasteryLevel.L1 -> OledSignalRed
+                                            lv == MasteryLevel.UNTESTED -> OledTextMuted
+                                            else -> OledTextPrimary
+                                        }
+                                    )
+                            )
+                        }
+                        Text(
+                            text = lv.shortLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = OledTextMuted,
+                            fontSize = 10.sp,
+                        )
+                    }
+                }
+            }
+
+            // 3-segment proportional tier bar (176 · 130 · 34)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ProportionalTierBar(
+                    core = metrics.coreCount,
+                    branch = metrics.branchCount,
+                    iface = metrics.interfaceCount,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    TierStatBadge(dotColor = OledSignalRed, count = metrics.coreCount, label = "核心")
+                    TierStatBadge(dotColor = OledTextPrimary, count = metrics.branchCount, label = "分支")
+                    TierStatBadge(dotColor = OledTextMuted, count = metrics.interfaceCount, label = "跨界")
                 }
             }
         }

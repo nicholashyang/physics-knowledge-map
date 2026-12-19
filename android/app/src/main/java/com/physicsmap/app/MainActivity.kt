@@ -11,10 +11,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
@@ -22,12 +22,12 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Dashboard
@@ -35,8 +35,6 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -52,7 +50,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -68,6 +65,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.physicsmap.app.data.model.MasteryLevel
 import com.physicsmap.app.data.model.NodeProgress
+import com.physicsmap.app.ui.ConfirmationDialog
+import com.physicsmap.app.ui.AdaptiveWindow
 import com.physicsmap.app.ui.components.LedDot
 import com.physicsmap.app.ui.screens.DashboardScreen
 import com.physicsmap.app.ui.screens.KnowledgeMapScreen
@@ -76,7 +75,6 @@ import com.physicsmap.app.ui.screens.NodeDetailScreen
 import com.physicsmap.app.ui.screens.OralExaminerScreen
 import com.physicsmap.app.ui.screens.SettingsScreen
 import com.physicsmap.app.ui.theme.LocalHardwareColors
-import com.physicsmap.app.ui.theme.OledPitchBlack
 import com.physicsmap.app.ui.theme.PhysicsKnowledgeMapTheme
 import com.physicsmap.app.update.PhysicsMapApplication
 import com.physicsmap.app.viewmodel.AppViewModel
@@ -194,6 +192,15 @@ private fun PhysicsMapApp(
     val themeMode by vm.themeMode.collectAsState()
     val focusedNodeId by vm.focusedNodeId.collectAsState()
     val mapFilter by vm.mapFilter.collectAsState()
+    // Only deliberate reading opens a detail on the cover screen. A search suggestion
+    // can preview the same node on the inner screen without changing the back stack.
+    var readingPath by rememberSaveable(mapFilter) { mutableStateOf(emptyList<String>()) }
+    val examNodeId = readingPath.lastOrNull() ?: focusedNodeId
+    fun openMap(filter: MapFilterState) {
+        readingPath = emptyList()
+        vm.updateMapFilter(filter)
+        navController.navigate("map") { launchSingleTop = true }
+    }
     // The visible map level can change several times before a stroke is committed.
     var showingDomains by remember(currentRoute, mapFilter.isListMode, mapFilter.selectedDomainId) {
         mutableStateOf(mapFilter.selectedDomainId == null)
@@ -202,36 +209,29 @@ private fun PhysicsMapApp(
     val dataTransfer by vm.dataTransfer.collectAsState()
     val update by vm.updateState.collectAsState()
     var deferredVersion by rememberSaveable { mutableStateOf<String?>(null) }
-    if (currentRoute == "dashboard" && update.automatic && update.ready && !update.busy &&
-        update.available != deferredVersion
-    ) {
-        AlertDialog(
-            onDismissRequest = { deferredVersion = update.available },
-            title = { Text("新版 ${update.available} 已就绪") },
-            text = { Text("安装包已通过校验。安装会关闭当前应用，稍后也可以从设置中继续。") },
-            confirmButton = {
-                TextButton(onClick = {
+
+    val useBothSides = currentRoute == "settings" || (currentRoute == "map" && mapFilter.isListMode)
+    AdaptiveWindow(useBothSides) { split ->
+        if (currentRoute == "dashboard" && update.automatic && update.ready && !update.busy &&
+            update.available != deferredVersion
+        ) {
+            ConfirmationDialog(
+                title = "新版 ${update.available} 已就绪",
+                message = "安装包已通过校验。安装会关闭当前应用，稍后也可以从设置中继续。",
+                confirm = "继续安装",
+                onConfirm = {
                     deferredVersion = update.available
                     onInstallUpdate()
-                }) { Text("继续安装") }
-            },
-            dismissButton = {
-                TextButton(onClick = { deferredVersion = update.available }) { Text("稍后") }
-            },
-        )
-    }
-
-    val showBottomBar = currentRoute in setOf("dashboard", "map", "settings") && !WindowInsets.isImeVisible
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(LocalHardwareColors.current.chassisBackground)
-            .statusBarsPadding()
-            .background(if (currentRoute == "map") OledPitchBlack else Color.Transparent)
-            .navigationBarsPadding()
-            .imePadding(),
-    ) {
+                },
+                dismiss = "稍后",
+                onDismiss = { deferredVersion = update.available },
+            )
+        }
+        val showBottomBar = !WindowInsets.isImeVisible && when (currentRoute) {
+            "dashboard", "settings" -> true
+            "map" -> split != null || readingPath.isEmpty()
+            else -> false
+        }
         NavHost(
             navController = navController,
             startDestination = "dashboard",
@@ -239,28 +239,20 @@ private fun PhysicsMapApp(
         ) {
             composable("dashboard") {
                 DashboardScreen(
+                    wide = split != null,
                     metrics = metrics,
-                    onSearchClick = {
-                        vm.updateMapFilter(MapFilterState(isListMode = true))
-                        navController.navigate("map") { launchSingleTop = true }
-                    },
+                    onSearchClick = { openMap(MapFilterState(isListMode = true)) },
                     onDomainClick = { domainId ->
-                        vm.updateMapFilter(MapFilterState(selectedDomainId = domainId))
                         graph.nodes.firstOrNull { it.domainId == domainId }?.let { vm.selectNode(it.id) }
-                        navController.navigate("map") { launchSingleTop = true }
+                        openMap(MapFilterState(selectedDomainId = domainId))
                     },
                     onBlockingGapsClick = {
-                        vm.updateMapFilter(MapFilterState(statusFilter = "BLOCKING", isListMode = true))
-                        navController.navigate("map") { launchSingleTop = true }
+                        openMap(MapFilterState(statusFilter = "BLOCKING", isListMode = true))
                     },
                     onFalseKnownsClick = {
-                        vm.updateMapFilter(MapFilterState(statusFilter = "FALSE_KNOWN", isListMode = true))
-                        navController.navigate("map") { launchSingleTop = true }
+                        openMap(MapFilterState(statusFilter = "FALSE_KNOWN", isListMode = true))
                     },
-                    onBridgesClick = {
-                        vm.updateMapFilter(MapFilterState(selectedTier = "interface", isListMode = false))
-                        navController.navigate("map") { launchSingleTop = true }
-                    },
+                    onBridgesClick = { openMap(MapFilterState(selectedTier = "interface")) },
                 )
             }
 
@@ -275,39 +267,31 @@ private fun PhysicsMapApp(
                     onFilterChange = vm::updateMapFilter,
                     onShowDomains = { showingDomains = it },
                     onSelectNode = vm::selectNode,
+                    split = split,
+                    readingPath = readingPath,
                     onOpenNodeDetail = { id ->
                         vm.selectNode(id)
-                        navController.navigate("node/$id")
+                        readingPath = listOf(id)
+                    },
+                    onCloseNode = { readingPath = readingPath.dropLast(1) },
+                    detail = { node, back ->
+                        NodeDetailScreen(
+                            node = node,
+                            progress = progressMap[node.id] ?: NodeProgress(node.id),
+                            progressMap = progressMap,
+                            bridges = graph.bridges,
+                            onBack = back,
+                            onJumpToNode = { nextId ->
+                                // A linked node must not move the selection in the directory.
+                                readingPath = readingPath.ifEmpty { listOf(node.id) } + nextId
+                            },
+                            onSetMastery = { vm.setMastery(node.id, it) },
+                            onToggleBlocking = { vm.toggleBlockingGap(node.id, it) },
+                            onToggleFalseKnown = { vm.toggleFalseKnown(node.id, it) },
+                            onStartOralExam = { navController.navigate("exam/${node.id}") },
+                        )
                     },
                 )
-            }
-
-            composable(
-                route = "node/{nodeId}",
-                arguments = listOf(navArgument("nodeId") { type = NavType.StringType }),
-            ) { entry ->
-                val nodeId = entry.arguments?.getString("nodeId") ?: focusedNodeId
-                val node = graph.nodes.firstOrNull { it.id == nodeId }
-                if (node != null) {
-                    val prog = progressMap[node.id] ?: NodeProgress(node.id)
-                    NodeDetailScreen(
-                        node = node,
-                        progress = prog,
-                        progressMap = progressMap,
-                        bridges = graph.bridges,
-                        onBack = { navController.popBackStack() },
-                        onJumpToNode = { nextId ->
-                            vm.selectNode(nextId)
-                            navController.navigate("node/$nextId")
-                        },
-                        onSetMastery = { lv -> vm.setMastery(node.id, lv) },
-                        onToggleBlocking = { enabled -> vm.toggleBlockingGap(node.id, enabled) },
-                        onToggleFalseKnown = { enabled -> vm.toggleFalseKnown(node.id, enabled) },
-                        onStartOralExam = {
-                            navController.navigate("exam/${node.id}")
-                        },
-                    )
-                }
             }
 
             composable(
@@ -322,27 +306,31 @@ private fun PhysicsMapApp(
                     val messages by remember(vm, node.id) { vm.observeExamMessages(node.id) }
                         .collectAsState(initial = emptyList())
                     val currentLevel = progressMap[node.id]?.mastery ?: MasteryLevel.UNTESTED
-                    OralExaminerScreen(
-                        node = node,
-                        currentLevel = currentLevel,
-                        activeModelName = exam.model ?: provider.active.model,
-                        activeTier = exam.tier,
-                        messages = messages,
-                        streamingText = exam.text,
-                        isStreaming = exam.streaming,
-                        errorBanner = exam.error,
-                        onBack = { navController.popBackStack() },
-                        onTierChange = session::setTier,
-                        onSendMessage = { text, img -> vm.sendOralExamMessage(node.id, text, img) },
-                        onStopStreaming = session::stop,
-                        onApplyGrading = { msgId, proposal -> vm.applyGradingProposal(msgId, node.id, proposal) },
-                        onClearHistory = { vm.clearExamHistory(node.id) },
-                    )
+                    BoxWithConstraints(Modifier.fillMaxSize().wrapContentWidth().widthIn(max = 720.dp)) {
+                        OralExaminerScreen(
+                            compactHeight = maxHeight < 360.dp,
+                            node = node,
+                            currentLevel = currentLevel,
+                            activeModelName = exam.model ?: provider.active.model,
+                            activeTier = exam.tier,
+                            messages = messages,
+                            streamingText = exam.text,
+                            isStreaming = exam.streaming,
+                            errorBanner = exam.error,
+                            onBack = { navController.popBackStack() },
+                            onTierChange = session::setTier,
+                            onSendMessage = { text, img -> vm.sendOralExamMessage(node.id, text, img) },
+                            onStopStreaming = session::stop,
+                            onApplyGrading = { msgId, proposal -> vm.applyGradingProposal(msgId, node.id, proposal) },
+                            onClearHistory = { vm.clearExamHistory(node.id) },
+                        )
+                    }
                 }
             }
 
             composable("settings") {
                 SettingsScreen(
+                    split = split,
                     update = update,
                     onAutomaticUpdate = vm::setAutomaticUpdate,
                     onCheckUpdate = { vm.checkUpdate() },
@@ -374,12 +362,14 @@ private fun PhysicsMapApp(
             HardwareBottomCapsuleBar(
                 currentRoute = currentRoute,
                 iconsOnly = currentRoute == "map" && !mapFilter.isListMode && showingDomains,
-                focusedNodeId = focusedNodeId,
+                focusedNodeId = examNodeId,
                 onNavigate = { tab ->
-                    val dest = if (tab == BottomTab.EXAM) "exam/$focusedNodeId" else tab.route
+                    val dest = if (tab == BottomTab.EXAM) "exam/$examNodeId" else tab.route
                     navController.navigate(dest) { launchSingleTop = true }
                 },
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                modifier = (if (split?.hasHinge == true) {
+                    Modifier.align(Alignment.Start).width(split.listWidth)
+                } else Modifier).padding(horizontal = 18.dp, vertical = 10.dp).widthIn(max = 480.dp),
             )
         }
     }
@@ -394,13 +384,8 @@ private fun HardwareBottomCapsuleBar(
     modifier: Modifier = Modifier,
 ) {
     val hw = LocalHardwareColors.current
-    val onMap = currentRoute == "map"
-    val barBg = if (onMap) Color(0xFF15171C).copy(alpha = 0.96f) else hw.moduleSurface.copy(alpha = 0.96f)
-    val barBorder = if (onMap) Color(0xFF2B2E36) else hw.hairline
-    val inactiveInk = if (onMap) Color(0xFF787C85) else hw.inkMuted
-    val activeInk = if (onMap) Color(0xFFF4F5F7) else hw.inkPrimary
     // Keep the board at the same height when the tab captions reappear.
-    val tabHeight = if (onMap) {
+    val tabHeight = if (currentRoute == "map") {
         val style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp)
         val label = rememberTextMeasurer().measure(BottomTab.MAP.label, style)
         with(LocalDensity.current) { (20.dp.roundToPx() + 2.dp.roundToPx() + label.size.height).toDp() }
@@ -409,8 +394,8 @@ private fun HardwareBottomCapsuleBar(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = CircleShape,
-        color = barBg,
-        border = BorderStroke(1.dp, barBorder),
+        color = hw.moduleSurface.copy(alpha = 0.96f),
+        border = BorderStroke(1.dp, hw.hairline),
     ) {
         Row(
             modifier = Modifier
@@ -424,6 +409,7 @@ private fun HardwareBottomCapsuleBar(
                     BottomTab.EXAM -> currentRoute.startsWith("exam")
                     else -> currentRoute == tab.route
                 }
+                val ink = if (selected) hw.inkPrimary else hw.inkMuted
                 Column(
                     modifier = Modifier
                         .clip(CircleShape)
@@ -437,7 +423,7 @@ private fun HardwareBottomCapsuleBar(
                         Icon(
                             imageVector = tab.icon,
                             contentDescription = if (tab == BottomTab.EXAM) "${tab.label} $focusedNodeId" else tab.label,
-                            tint = if (selected) activeInk else inactiveInk,
+                            tint = ink,
                             modifier = Modifier.size(20.dp),
                         )
                         if (selected) {
@@ -452,7 +438,7 @@ private fun HardwareBottomCapsuleBar(
                         text = tab.label,
                         style = MaterialTheme.typography.labelSmall,
                         fontSize = 10.sp,
-                        color = if (selected) activeInk else inactiveInk,
+                        color = ink,
                     )
                 }
             }

@@ -61,7 +61,10 @@ class KnowledgeMapLayoutTest {
     }
 
     @Test fun oneStrokeScrubsBothLevelsInEitherDirectionWithoutDependingOnEventRate() {
-        for (size in listOf(Size(320f, 355f), Size(390f, 634f), Size(568f, 205f), Size(820f, 990f))) {
+        for (size in listOf(
+            Size(320f, 355f), Size(390f, 634f), Size(568f, 205f), Size(820f, 990f),
+            Size(656f, 480f), Size(720f, 700f), Size(840f, 520f), Size(960f, 580f),
+        )) {
             val layout = DomainLayout(size)
             for (group in overview) {
                 val icon = layout.position(group.anchor)
@@ -169,6 +172,7 @@ class KnowledgeMapLayoutTest {
         val sizes = listOf(
             Size(320f, 305f), Size(320f, 355f), Size(360f, 480f), Size(390f, 630f),
             Size(412f, 682f), Size(520f, 300f), Size(568f, 140f), Size(800f, 200f), Size(820f, 990f),
+            Size(360f, 600f), Size(656f, 480f), Size(720f, 700f), Size(840f, 520f), Size(960f, 580f),
         )
         for (size in sizes) {
             for (domain in overview) {

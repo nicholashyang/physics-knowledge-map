@@ -28,6 +28,15 @@
 - 在「设置 → 数据与同步」保存或恢复 JSON 备份。0.1.2 起备份含进度、口试记录、评定和可读取的照片。旧版文件仅含进度，无法读取的旧照片会单独提示。备份上限 24 MB，文件未加密，不含服务配置和密钥。恢复前会预览数量，确认后覆盖同一节点的进度、合并并去重口试记录。
 - 「同步图谱」只更新知识内容。应用会检查节点、判据和依赖关系，保留较新的有效版本。发布知识内容时请运行 `perl scripts/build_knowledge_graph.pl` 并一并提交生成的 `android/app/src/main/assets/knowledge_graph.json`。
 
+### v0.3.2 · API 用量与费用
+
+在「设置 → API 用量与费用」查看今天、本月或全部记录。按设备本地时间和请求开始时间统计。口试和「测试连接」各按实际发起的请求记一次，发送前的配置校验失败不计。可以查看各模型的请求数、输入与输出 tokens、预估费用，以及每次的时间、用途和结果。缓存命中已包含在输入内，推理已包含在输出内。
+
+- **计费范围**　从启用此功能后的新请求开始记录。只使用服务返回的用量，不按文字长度推算。失败或停止的请求也可能产生费用。用量未知或缺少单价的记录单独标出，不计入费用合计。应用不查询账户账单或余额，实付金额以服务商为准。
+- **单价**　预设模型按官方服务的标准付费价格估算，单位为美元。内置价于 2026-12-19 核对，来源为 [OpenAI](https://developers.openai.com/api/docs/pricing/)、[GPT-5.4 mini](https://developers.openai.com/api/docs/models/gpt-5.4-mini)、[Gemini](https://ai.google.dev/gemini-api/docs/pricing)、[Claude](https://platform.claude.com/docs/en/about-claude/pricing) 和 [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing/)。内置价不会联网更新。价格调整、免费额度、折扣和节假日优惠可能造成差异。
+- **自定义**　先在「口试模型」选中配置和模型，再到用量页点「设置单价」。按每百万 tokens 填写输入、缓存命中和输出价格。固定单价下缓存写入按普通输入价估算。修改只影响新请求，切换模型会分别记住单价，更换服务地址会清除该配置的自定义价格。第三方 Chat Completions 服务如需显式请求流式用量，可在「连接详情」开启「请求流式用量」，请先确认服务支持 `stream_options.include_usage`。
+- **存储**　用量记录保存在应用数据库，不保存密钥、服务地址、提示词、图片或回复正文。不随应用内 JSON 备份导入或导出。清空口试记录不会删除用量，清空全部用量也不会影响学习进度和口试记录。
+
 ## Android 应用更新
 
 从 v0.3.1 起，打开应用时只查询 [GitHub 最新发布页](https://github.com/nicholashyang/physics-knowledge-map/releases/latest) 的版本信息，成功后 12 小时内复用结果。原先关闭自动检查的设置会保留。在「设置 → 应用更新」可以随时检查版本或打开发布页。应用已取消后台任务、自动下载和请求安装的功能。语音输入由系统语音识别应用处理，PKM 不再申请录音权限。
@@ -40,7 +49,7 @@ v0.1.0 需要手动覆盖升级。支持应用内更新的旧版可通过原入�
 
 1. 在 [构建配置](android/app/build.gradle.kts) 同时递增 `versionCode` 和三段式 `versionName`。在仓库根目录运行 `(cd android && ./gradlew testDebugUnitTest lintDebug assembleRelease)`。
 2. 设置 `ANDROID_HOME` 并运行[本地打包脚本](scripts/package_android_release.sh)。默认使用 Build Tools 35.0.0。`PKM_SIGNING_DIR` 指向存放 `legacy.p12`、`release.p12` 和 `release.lineage` 的目录，`PKM_PASSWORD_FILE` 指向单独保管的口令文件。密钥及口令仅在仓库外保存，务必分别备份。脚本校验多代系统上的签名、数据继承能力和安装包权限。
-3. 以 `v0.3.1` 为例，将 `android/dist/` 中的 `physics-knowledge-map-v0.3.1-release.apk`、`physics-knowledge-map-v0.3.1.apk` 和各自的 `.apk.sha256` 文件一起上传到同名标签的正式发布页。将推荐包放在说明首行，核对公开下载的摘要后确认最新版本。旧版更新器仅识别兼容包名称，新版仅在推荐包已上传时提示更新。
+3. 以 `v0.3.2` 为例，将 `android/dist/` 中的 `physics-knowledge-map-v0.3.2-release.apk`、`physics-knowledge-map-v0.3.2.apk` 和各自的 `.apk.sha256` 文件一起上传到同名标签的正式发布页。将推荐包放在说明首行，核对公开下载的摘要后确认最新版本。旧版更新器仅识别兼容包名称，新版仅在推荐包已上传时提示更新。
 
 ---
 

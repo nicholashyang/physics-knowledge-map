@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -61,6 +62,7 @@ import com.physicsmap.app.viewmodel.ProviderState
 
 internal enum class SettingsPage(val title: String, val code: String) {
     MODEL("口试模型", "MODEL"),
+    USAGE("API 用量与费用", "USAGE"),
     APPEARANCE("外观与主题", "APPEARANCE"),
     DATA("数据与同步", "DATA"),
     UPDATE("应用更新", "UPDATE"),
@@ -151,6 +153,9 @@ internal fun SettingsOverview(
 
         HardwareCard(Modifier.fillMaxWidth(), cornerRadius = 12.dp) {
             Column {
+                SettingsRow(Icons.Rounded.QueryStats, SettingsPage.USAGE.title, "请求明细 · 用量统计 · 预估费用",
+                    selected = activePage == SettingsPage.USAGE) { onPage(SettingsPage.USAGE) }
+                SettingsDivider()
                 if (activePage != null) {
                     SettingsRow(Icons.Rounded.Contrast, SettingsPage.APPEARANCE.title, theme.label,
                         selected = activePage == SettingsPage.APPEARANCE) { onPage(SettingsPage.APPEARANCE) }

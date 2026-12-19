@@ -80,9 +80,11 @@ class ProviderSettings(
         if (ProviderConfig.scope(old) != ProviderConfig.scope(profile) ||
             (current.legacyKey && old.baseUrl != profile.baseUrl)
         ) store.deleteProfileKey(old.id)
-        val profiles = current.profiles.map { if (it.id == old.id) profile else it }
+        val next = if (old.baseUrl.trim().trimEnd('/') == profile.baseUrl.trim().trimEnd('/')) profile
+            else profile.copy(customRates = emptyMap(), requestStreamUsage = false)
+        val profiles = current.profiles.map { if (it.id == old.id) next else it }
         store.saveProfiles(profiles)
-        activate(profiles, profile)
+        activate(profiles, next)
     }
 
     fun changeKey(source: AiProviderProfile, key: String) {

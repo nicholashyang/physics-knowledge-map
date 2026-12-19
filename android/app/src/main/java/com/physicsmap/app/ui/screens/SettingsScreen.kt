@@ -24,7 +24,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -33,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.physicsmap.app.BuildConfig
 import com.physicsmap.app.data.model.AiProviderProfile
 import com.physicsmap.app.data.model.AiProviderProtocol
@@ -45,6 +48,9 @@ import com.physicsmap.app.ui.theme.LocalHardwareColors
 import com.physicsmap.app.update.UpdateState
 import com.physicsmap.app.viewmodel.DataTransferState
 import com.physicsmap.app.viewmodel.ProviderState
+import com.physicsmap.app.viewmodel.UsagePeriod
+import com.physicsmap.app.viewmodel.UsageReport
+import kotlinx.coroutines.flow.Flow
 
 @Composable
 internal fun SettingsScreen(
@@ -70,6 +76,8 @@ internal fun SettingsScreen(
     onAutomaticUpdate: (Boolean) -> Unit,
     onCheckUpdate: () -> Unit,
     onOpenReleases: () -> Unit,
+    observeUsage: (UsagePeriod) -> Flow<UsageReport>,
+    onClearUsage: () -> Unit,
     modifier: Modifier = Modifier,
     split: PaneSplit? = null,
 ) {
@@ -105,26 +113,31 @@ internal fun SettingsScreen(
         },
     ) {
         if (active != null) pages.SaveableStateProvider(active.name) {
+            var period by rememberSaveable { mutableStateOf(UsagePeriod.MONTH) }
+            val report = if (active == SettingsPage.USAGE) key(period) {
+                remember(period, observeUsage) { observeUsage(period) }.collectAsStateWithLifecycle(null).value
+            } else null
             LazyColumn(
                 modifier = Modifier.widthIn(max = 600.dp).fillMaxSize(),
                 contentPadding = padding,
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 item { SettingsTitle(active, if (split == null) ({ select(null) }) else null) }
-                item {
-                    when (active) {
-                        SettingsPage.APPEARANCE -> ThemeChoices(themeMode, compact = false, onThemeChange)
-                        SettingsPage.MODEL -> ModelSettings(
-                            provider, onChooseProtocol, onChangeKey, onConfirmLegacy,
-                            onSelectProfile, onCreateProfile, onDeleteProfile, onUpdateProfile, onTestConnection,
-                        )
-                        SettingsPage.DATA -> DataSettings(
-                            transfer, totalNodes, onImportJson, onExportJson, onExportMarkdown, onSyncGitHub,
-                        )
-                        SettingsPage.UPDATE -> UpdateSettings(
-                            update, onAutomaticUpdate, onCheckUpdate, onOpenReleases,
-                        )
-                    }
+                when (active) {
+                    SettingsPage.USAGE -> usageItems(
+                        period, { period = it }, report, provider.active, onUpdateProfile, onClearUsage,
+                    )
+                    SettingsPage.APPEARANCE -> item { ThemeChoices(themeMode, compact = false, onThemeChange) }
+                    SettingsPage.MODEL -> item { ModelSettings(
+                        provider, onChooseProtocol, onChangeKey, onConfirmLegacy,
+                        onSelectProfile, onCreateProfile, onDeleteProfile, onUpdateProfile, onTestConnection,
+                    ) }
+                    SettingsPage.DATA -> item { DataSettings(
+                        transfer, totalNodes, onImportJson, onExportJson, onExportMarkdown, onSyncGitHub,
+                    ) }
+                    SettingsPage.UPDATE -> item { UpdateSettings(
+                        update, onAutomaticUpdate, onCheckUpdate, onOpenReleases,
+                    ) }
                 }
             }
         }
@@ -152,7 +165,7 @@ private fun DataSettings(
                     enabled = enabled, onClick = onImportJson)
             }
         }
-        Text("备份包含可读取的照片，不含服务配置和密钥。文件未加密，最大 24 MB，请妥善保管。",
+        Text("备份包含可读取的照片，不含用量记录、服务配置和密钥。文件未加密，最大 24 MB，请妥善保管。",
             style = MaterialTheme.typography.bodySmall, color = hw.inkMuted)
         HardwareCard(Modifier.fillMaxWidth(), cornerRadius = 12.dp) {
             Column {

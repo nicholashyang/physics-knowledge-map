@@ -51,7 +51,8 @@ class AppViewModel(application: Application, private val savedState: SavedStateH
     private val db = AppDatabase.getInstance(application)
     private val keyStore = EncryptedKeyStoreRepository(application)
     val repository = KnowledgeRepository(application, db)
-    private val aiClient = AiStreamClient()
+    internal val usage = UsageHistory(db.apiUsageDao(), viewModelScope)
+    private val aiClient = AiStreamClient(recordUsage = usage::record)
     private val updates = getApplication<PhysicsMapApplication>().updates
     val updateState = updates.state
 

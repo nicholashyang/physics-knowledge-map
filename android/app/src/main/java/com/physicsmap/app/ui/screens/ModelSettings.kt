@@ -42,6 +42,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -221,11 +222,23 @@ internal fun ModelSettings(
                     addressProblem ?: when {
                         protocol == AiProviderProtocol.OPENAI -> "自动添加 /${active.endpoint.path}。第三方服务请选「兼容」。"
                         !canUseKey -> "仅限本机无密钥服务。"
-                        else -> "仅使用可信地址，修改地址会解除原密钥绑定。"
+                        else -> "仅使用可信地址，修改地址会解除原密钥绑定并重置自定义单价。"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = if (addressProblem != null) hw.signalRed else hw.inkMuted,
                 )
+                if (protocol == AiProviderProtocol.OPENAI_COMPATIBLE && !ProviderConfig.isDeepSeek(active) &&
+                    active.endpoint == OpenAiEndpoint.CHAT
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text("请求流式用量", style = MaterialTheme.typography.titleMedium, color = hw.inkPrimary)
+                            Text("仅在服务支持 stream_options.include_usage 时开启。", color = hw.inkMuted,
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(active.requestStreamUsage, { onUpdateProfile(active.copy(requestStreamUsage = it)) })
+                    }
+                }
             }
             HorizontalDivider(color = hw.hairline)
             if (provider.legacyKey) {
@@ -305,7 +318,7 @@ internal fun ModelSettings(
 }
 
 @Composable
-private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
     HardwareCard(Modifier.fillMaxWidth(), cornerRadius = 12.dp) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
             content = content)
@@ -378,7 +391,7 @@ private fun ReasoningOptions(active: AiProviderProfile, onUpdate: (AiProviderPro
 }
 
 @Composable
-private fun ChoiceChip(
+internal fun ChoiceChip(
     label: String,
     selected: Boolean,
     modifier: Modifier = Modifier,

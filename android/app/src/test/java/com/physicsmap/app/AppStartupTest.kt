@@ -9,6 +9,9 @@ import okhttp3.mockwebserver.MockWebServer
 import androidx.lifecycle.ViewModelProvider
 import com.physicsmap.app.data.local.AppDatabase
 import com.physicsmap.app.data.model.AiProviderProtocol
+import com.physicsmap.app.data.model.TokenRates
+import com.physicsmap.app.ai.withRate
+import com.physicsmap.app.viewmodel.UsagePeriod
 import com.physicsmap.app.update.PhysicsMapApplication
 import com.physicsmap.app.viewmodel.AppViewModel
 import kotlinx.coroutines.Dispatchers
@@ -51,13 +54,14 @@ class AppStartupTest {
             val vm = ViewModelProvider(controller.get())[AppViewModel::class.java]
             awaitUi { vm.graph.value.nodes.isNotEmpty() }
             MockWebServer().use { server ->
-                server.enqueue(MockResponse().setBody("""{"choices":[{"message":{"content":"OK"}}]}"""))
+                server.enqueue(MockResponse().setBody("""{"choices":[{"message":{"content":"OK"}}],"usage":{"prompt_tokens":3,"completion_tokens":1}}"""))
                 val answer = """{"choices":[{"delta":{"content":"已收到"},"finish_reason":"stop"}]}"""
                 server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody("data: $answer\n\n"))
                 val settings = vm.providers
                 settings.changeKey(settings.current.active, "test-official-secret")
                 settings.create(AiProviderProtocol.OPENAI_COMPATIBLE)
                 settings.edit(settings.current.active.copy(baseUrl = server.url("/v1").toString(), model = "local"))
+                settings.edit(settings.current.active.withRate(TokenRates(200, 20, 300)))
                 settings.test()
                 awaitUi { !settings.current.testing }
                 assertTrue(settings.current.result.toString(), settings.current.result?.ok == true)
@@ -65,6 +69,12 @@ class AppStartupTest {
                 awaitUi { !vm.exam("F1.4").state.value.streaming }
                 assertNull(vm.exam("F1.4").state.value.error)
                 assertEquals(2, server.requestCount)
+                fun usage() = runBlocking { withTimeout(5000) { vm.usage.observe(UsagePeriod.ALL).first() } }
+                val report = usage()
+                assertEquals(2, report.total.success)
+                assertEquals(1, report.total.probes)
+                assertEquals(1, report.total.missingUsage)
+                assertEquals(900L, report.total.nanoUsd)
                 repeat(2) {
                     val request = server.takeRequest(1, TimeUnit.SECONDS)!!
                     assertNull(request.getHeader("Authorization"))
@@ -80,6 +90,7 @@ class AppStartupTest {
                 awaitUi { !vm.dataTransfer.value.busy }
                 assertFalse(vm.dataTransfer.value.failed)
                 assertFalse(file.readText().contains("test-official-secret"))
+                assertFalse(file.readText().contains("estimateNanoUsd"))
                 vm.clearExamHistory("F1.4")
                 awaitUi { !vm.exam("F1.4").state.value.clearing }
                 vm.previewBackup(uri)
@@ -92,6 +103,7 @@ class AppStartupTest {
                 vm.decideRestore(true)
                 awaitUi { !vm.dataTransfer.value.busy }
                 assertEquals(history.map { it.content }, runBlocking { vm.repository.recentMessages("F1.4") }.map { it.content })
+                assertEquals(report.calls, usage().calls)
             }
         } finally {
             controller.pause().stop().destroy()

@@ -164,6 +164,8 @@ data class AiProviderProfile(
     val endpoint: OpenAiEndpoint = OpenAiEndpoint.CHAT,
     // An absent entry leaves the model's default untouched, including on older profiles.
     val reasoningEfforts: Map<String, ReasoningEffort> = emptyMap(),
+    val customRates: Map<String, TokenRates> = emptyMap(),
+    val requestStreamUsage: Boolean = false,
 )
 
 @Serializable

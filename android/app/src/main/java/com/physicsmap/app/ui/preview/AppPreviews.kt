@@ -238,6 +238,8 @@ fun SettingsPreview() {
             onAutomaticUpdate = {},
             onCheckUpdate = {},
             onOpenReleases = {},
+            observeUsage = { kotlinx.coroutines.flow.flowOf(com.physicsmap.app.viewmodel.UsageReport(emptyList())) },
+            onClearUsage = {},
             themeMode = ThemeMode.LIGHT_CHASSIS,
             provider = ProviderState(profiles, profiles.first(), "demo", encrypted = true,
                 result = ConnectionTestResult(true, 184L, "已收到模型回复 · 184 ms")),

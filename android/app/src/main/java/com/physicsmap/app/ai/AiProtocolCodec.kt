@@ -24,7 +24,12 @@ import okhttp3.RequestBody.Companion.toRequestBody
 
 data class ChatTurn(val role: String, val text: String, val imageBase64Jpeg: String? = null)
 
-internal data class StreamChunk(val text: String? = null, val done: Boolean = false, val error: String? = null)
+internal data class StreamChunk(
+    val text: String? = null,
+    val done: Boolean = false,
+    val error: String? = null,
+    val chatFinish: Boolean = false,
+)
 
 private val JsonElement?.obj get() = this as? JsonObject
 private val JsonElement?.items get() = (this as? JsonArray).orEmpty()
@@ -98,6 +103,9 @@ object AiProtocolCodec {
         put("model", model)
         put("stream", !ping)
         if (official) put("store", false)
+        if (!ping && !responses && (official || ProviderConfig.isDeepSeek(profile) || profile.requestStreamUsage)) {
+            put("stream_options", buildJsonObject { put("include_usage", true) })
+        }
         if (ping) {
             // Custom Chat Completions servers vary in their support for token limits.
             if (responses) put("max_output_tokens", 512)
@@ -222,8 +230,11 @@ object AiProtocolCodec {
         }.joinToString("").ifEmpty { null }
     }
 
-    fun hasReply(profile: AiProviderProfile, body: String): Boolean {
+    fun hasReply(profile: AiProviderProfile, body: String): Boolean = hasReply(profile, body, null)
+
+    internal fun hasReply(profile: AiProviderProfile, body: String, usage: UsageReader?): Boolean {
         val root = runCatching { Json.parseToJsonElement(body).obj }.getOrNull() ?: return false
+        usage?.accept(root, root["type"].text)
         if (root.hasError) return false
         return when (profile.protocol) {
             GOOGLE_GEMINI -> root["candidates"].items.firstOrNull().obj?.get("finishReason").text in setOf(null, "STOP") &&
@@ -248,10 +259,22 @@ object AiProtocolCodec {
     fun parseSseDelta(protocol: AiProviderProtocol, data: String): String? =
         chunk(protocol, data).text
 
-    internal fun chunk(protocol: AiProviderProtocol, data: String, event: String? = null): StreamChunk {
+    internal fun chunk(
+        protocol: AiProviderProtocol, data: String, event: String? = null, usage: UsageReader? = null,
+    ): StreamChunk {
         if (data.trim() == "[DONE]") return StreamChunk(done = true)
         val root = runCatching { Json.parseToJsonElement(data).obj }.getOrNull()
         val type = root?.get("type").text ?: event
+        // Intermediate counters can cover only part of an answer. A dropped stream must not
+        // turn these counters into a final charge. Usage-only frames have no candidate/choice.
+        if (root != null && usage != null) {
+            val partial = when (protocol) {
+                GOOGLE_GEMINI -> root["candidates"].items.firstOrNull().obj?.let { it["finishReason"].text == null }
+                OPENAI, OPENAI_COMPATIBLE -> root["choices"].items.firstOrNull().obj?.let { it["finish_reason"].text == null }
+                ANTHROPIC_CLAUDE -> false
+            }
+            if (partial != true) usage.accept(root, type)
+        }
         if (event == "error" || type in setOf("error", "response.failed", "response.incomplete") || root?.hasError == true) {
             return StreamChunk(error = "服务未能完成回答，请检查模型、额度或稍后重试")
         }
@@ -271,8 +294,8 @@ object AiProtocolCodec {
                     val choice = root["choices"].items.firstOrNull().obj
                     val finish = choice?.get("finish_reason").text
                     if (finish != null && finish != "stop") {
-                        StreamChunk(error = "回答被截断，未保存不完整的评定")
-                    } else StreamChunk(choice?.get("delta").obj?.get("content").text, done = finish == "stop")
+                        StreamChunk(error = "回答被截断，未保存不完整的评定", chatFinish = true)
+                    } else StreamChunk(choice?.get("delta").obj?.get("content").text, chatFinish = finish == "stop")
                 }
             }
             GOOGLE_GEMINI -> {

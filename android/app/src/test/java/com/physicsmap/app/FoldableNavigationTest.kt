@@ -22,7 +22,11 @@ import androidx.window.testing.layout.FoldingFeature
 import androidx.window.testing.layout.TestWindowLayoutInfo
 import androidx.window.testing.layout.WindowLayoutInfoPublisherRule
 import com.physicsmap.app.ai.AiStreamEvent
+import com.physicsmap.app.ai.customRate
 import com.physicsmap.app.ai.reasoningEffort
+import com.physicsmap.app.data.local.ApiUsageEntity
+import com.physicsmap.app.data.local.CallStatus
+import com.physicsmap.app.data.model.TokenUsage
 import com.physicsmap.app.data.model.ReasoningEffort
 import com.physicsmap.app.data.model.ThemeMode
 import com.physicsmap.app.update.PhysicsMapApplication
@@ -310,6 +314,43 @@ class FoldableNavigationTest {
         assertEquals(1, requests)
         assertEquals(720f, lists().single().boundsInRoot.width, 1f)
         back()
+    }
+
+    @Test fun usageReportFollowsPeriodAndKeepsHistoricalCostAfterRateChanges() {
+        val sample = ApiUsageEntity(startedAt = 1L, provider = "OpenAI", model = "gpt-6-luna",
+            probe = false, status = CallStatus.SUCCESS, tokens = TokenUsage(700, 60), estimateNanoUsd = 100_000)
+        runBlocking { vm.usage.record(sample) }
+        fun awaitText(text: String) {
+            val deadline = System.nanoTime() + 5_000_000_000
+            while (!hasText(text)) {
+                check(System.nanoTime() < deadline) { "Missing $text" }
+                Thread.sleep(10)
+                settle()
+            }
+        }
+        click("设置")
+        click("API 用量与费用")
+        click("今天")
+        awaitText("这段时间还没有请求")
+        click("全部")
+        awaitText("$0.0001")
+        resize(390)
+        awaitText("$0.0001")
+        click("设置单价")
+        assertTrue(lists().last().config[SemanticsActions.ScrollBy].action!!.invoke(0f, 520f))
+        settle()
+        val field = nodes().first { SemanticsActions.SetText in it.config }
+        assertTrue(field.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString("3.5")))
+        settle()
+        click("保存单价")
+        assertEquals(3500L, vm.providers.current.active.customRate?.input)
+        assertTrue(lists().last().config[SemanticsActions.ScrollBy].action!!.invoke(0f, -800f))
+        settle()
+        assertTrue(hasText("$0.0001"))
+        click("恢复默认")
+        assertNull(vm.providers.current.active.customRate)
+        back()
+        assertTrue(hasText("口试模型"))
     }
 
     @Test fun settingsRememberTheSectionAndOfferOnlySupportedEfforts() {

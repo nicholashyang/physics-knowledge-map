@@ -312,6 +312,8 @@ private fun PhysicsMapApp(
             composable("settings") {
                 SettingsScreen(
                     split = split,
+                    observeUsage = vm.usage::observe,
+                    onClearUsage = vm.usage::clear,
                     update = update,
                     onAutomaticUpdate = vm::setAutomaticUpdate,
                     onCheckUpdate = vm::checkUpdate,

@@ -80,13 +80,14 @@ interface ExamMessageDao {
 }
 
 @Database(
-    entities = [NodeProgressEntity::class, ExamMessageEntity::class],
-    version = 1,
+    entities = [NodeProgressEntity::class, ExamMessageEntity::class, ApiUsageEntity::class],
+    version = 2,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun nodeProgressDao(): NodeProgressDao
     abstract fun examMessageDao(): ExamMessageDao
+    abstract fun apiUsageDao(): ApiUsageDao
 
     companion object {
         @Volatile
@@ -98,7 +99,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "physics_knowledge_map.db",
-                ).build().also { INSTANCE = it }
+                ).addMigrations(addApiUsage).build().also { INSTANCE = it }
             }
         }
     }

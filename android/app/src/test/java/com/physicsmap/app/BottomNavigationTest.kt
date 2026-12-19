@@ -1,9 +1,15 @@
 package com.physicsmap.app
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Insets
 import android.os.Looper
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.WindowInsets
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
@@ -18,6 +24,8 @@ import java.time.Duration
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,6 +35,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowChoreographer
 
 @OptIn(ExperimentalComposeUiApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -81,11 +90,170 @@ class BottomNavigationTest {
 
             settle()
             applyInsets()
+            assertEquals("PKM", activity.getString(R.string.app_name))
+            assertTrue(button("测试 ${vm.focusedNodeId.value}").boundsInRoot.width > 0)
             assertTrue(menu().bottom <= decor.height - bottomInset)
             assertAbove(list(), menu())
 
             click("图谱")
-            assertAbove(preview(), menu())
+            val graph = vm.graph.value
+            val first = graph.domains.first()
+            val module = graph.modules.first { it.id == first.moduleIds.first() }
+            for (item in graph.domains) assertAbove(button(item.name).boundsInRoot, menu())
+            assertTrue(nodes().none { it.config.getOrNull(SemanticsProperties.Text)?.isNotEmpty() == true })
+            val center = Offset(root.view.width / 2f, menu().top / 2f)
+
+            // Control each frame so a reverse swipe really interrupts the running pulse.
+            val wasPaused = ShadowChoreographer.isPaused()
+            val delay = ShadowChoreographer.getFrameDelay()
+            try {
+                ShadowChoreographer.setPaused(true)
+                ShadowChoreographer.setFrameDelay(Duration.ofMillis(20))
+                fun advance(frames: Int) = repeat(frames) {
+                    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+                    root.measureAndLayoutForTest()
+                }
+                val titles = graph.modules.filter { it.id in first.moduleIds }.map { it.title }.toSet()
+                fun visibleModules() = nodes().count { node ->
+                    node.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it in titles } == true
+                }
+                // Compare the whole screen, including the header and tab bar.
+                fun frame() = Bitmap.createBitmap(root.view.width, root.view.height, Bitmap.Config.ARGB_8888).also {
+                    root.view.draw(Canvas(it))
+                }
+                val top = button(first.name).boundsInRoot.center
+                val bottom = button(graph.domains[3].name).boundsInRoot.center
+                val origin = Offset(center.x, (top.y + bottom.y) / 2f)
+                val stroke = top - origin
+                val initial = frame()
+                val finger = Touch(root, origin)
+                fun scrub(fraction: Float) {
+                    finger.move(origin + stroke * fraction)
+                    advance(3)
+                }
+                scrub(0.22f)
+                val wire = frame()
+                assertTrue(!initial.sameAs(wire))
+                advance(65)
+                assertTrue("The wire moved during a hold", wire.sameAs(frame()))
+                scrub(0.76f)
+                val partial = frame()
+                assertTrue(visibleModules() in 1 until first.moduleIds.size)
+                assertTrue(nodes().any { it.config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text == "测试" })
+                advance(65)
+                assertTrue("The modules moved during a hold", partial.sameAs(frame()))
+                scrub(1.03f)
+                assertEquals(first.moduleIds.size, visibleModules())
+                assertNull(vm.mapFilter.value.selectedDomainId)
+                scrub(0.76f)
+                assertTrue("A module changed on the return path", partial.sameAs(frame()))
+                scrub(0.22f)
+                assertTrue("The wire failed to retrace its path", wire.sameAs(frame()))
+                scrub(0f)
+                finger.up()
+                advance(25)
+                assertTrue(initial.sameAs(frame()))
+                assertNull(vm.mapFilter.value.selectedDomainId)
+
+                val interrupted = Touch(root, origin)
+                interrupted.move(origin + stroke * 0.8f)
+                advance(3)
+                interrupted.cancel()
+                advance(30)
+                assertTrue(initial.sameAs(frame()))
+                gesture(root, center, Offset(0f, -28f))
+                advance(25)
+                assertNull(vm.mapFilter.value.selectedDomainId)
+                assertTrue(button(first.name).config[SemanticsActions.OnClick].action!!.invoke())
+                advance(8)
+                assertEquals(0, visibleModules())
+                assertNull(vm.mapFilter.value.selectedDomainId)
+                val hold = Touch(root, origin)
+                advance(2)
+                val paused = frame()
+                advance(65)
+                assertTrue("Pressing the moving map should pause it", paused.sameAs(frame()))
+                hold.up()
+                advance(12)
+                assertEquals(first.id, vm.mapFilter.value.selectedDomainId)
+                assertTrue(visibleModules() in 1 until first.moduleIds.size)
+                gesture(root, center, Offset(0f, 86f))
+                advance(30)
+                assertNull(vm.mapFilter.value.selectedDomainId)
+
+                gesture(root, button(first.name).boundsInRoot.center)
+                advance(55)
+                assertEquals(first.id, vm.mapFilter.value.selectedDomainId)
+                assertEquals(first.moduleIds.size, visibleModules())
+                val reverse = Touch(root, origin)
+                reverse.move(origin - stroke * 0.24f)
+                advance(3)
+                val folding = frame()
+                assertTrue(visibleModules() in 1 until first.moduleIds.size)
+                advance(65)
+                assertTrue(folding.sameAs(frame()))
+                reverse.move(origin - stroke * 0.8f)
+                advance(3)
+                assertEquals(0, visibleModules())
+                assertTrue(nodes().none { it.config.getOrNull(SemanticsProperties.Text)?.isNotEmpty() == true })
+                reverse.move(origin - stroke * 0.24f)
+                advance(3)
+                assertTrue(folding.sameAs(frame()))
+                reverse.move(origin - stroke)
+                reverse.up()
+                advance(50)
+                assertNull(vm.mapFilter.value.selectedDomainId)
+                assertEquals(0, visibleModules())
+                for (item in graph.domains) assertAbove(button(item.name).boundsInRoot, menu())
+            } finally {
+                ShadowChoreographer.setFrameDelay(delay)
+                ShadowChoreographer.setPaused(wasPaused)
+            }
+
+            gesture(root, center, Offset(0f, -86f))
+            settle()
+            assertEquals(first.id, vm.mapFilter.value.selectedDomainId)
+            assertNull(vm.mapFilter.value.selectedModuleId)
+            val firstButton = button(module.title)
+            gesture(root, firstButton.boundsInRoot.center)
+            settle()
+            assertEquals(module.id, vm.mapFilter.value.selectedModuleId)
+            assertTrue(vm.mapFilter.value.isListMode)
+            assertAbove(list(), menu())
+            val members = graph.nodes.filter { it.moduleId == module.id }
+            val row = nodes().first { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == members.first().title } == true
+            }
+            assertTrue(row.config[SemanticsActions.OnClick].action!!.invoke())
+            settle()
+            assertEquals(members.first().id, vm.focusedNodeId.value)
+            click("返回")
+            assertAbove(list(), menu())
+            activity.onBackPressedDispatcher.onBackPressed()
+            settle()
+            assertTrue(button(module.title).boundsInRoot.width > 0)
+            gesture(root, center, Offset(0f, 86f))
+            settle()
+            assertNull(vm.mapFilter.value.selectedDomainId)
+
+            for (item in graph.domains.drop(1)) {
+                val origin = Offset(center.x, (button("搜索").boundsInRoot.bottom + menu().top) / 2)
+                val toIcon = button(item.name).boundsInRoot.center - origin
+                val swipe = toIcon * (90f / toIcon.getDistance())
+                gesture(root, origin, swipe)
+                settle()
+                assertEquals(item.id, vm.mapFilter.value.selectedDomainId)
+                gesture(root, origin, -swipe)
+                settle()
+                assertNull(vm.mapFilter.value.selectedDomainId)
+            }
+            click(first.name)
+            click("返回领域")
+            assertNull(vm.mapFilter.value.selectedDomainId)
+            click(first.name)
+            activity.onBackPressedDispatcher.onBackPressed()
+            settle()
+            assertNull(vm.mapFilter.value.selectedDomainId)
             click("列表模式")
             assertAbove(list(), preview())
             assertAbove(preview(), menu())
@@ -116,5 +284,39 @@ class BottomNavigationTest {
             controller.pause().stop().destroy()
             RuntimeEnvironment.setFontScale(originalScale)
         }
+    }
+
+    private class Touch(private val root: ViewRootForTest, private var at: Offset) {
+        private val start = SystemClock.uptimeMillis()
+
+        init { send(MotionEvent.ACTION_DOWN) }
+
+        fun move(to: Offset) {
+            at = to
+            send(MotionEvent.ACTION_MOVE)
+        }
+
+        fun up() = send(MotionEvent.ACTION_UP)
+        fun cancel() = send(MotionEvent.ACTION_CANCEL)
+
+        private fun send(action: Int) {
+            val event = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, at.x, at.y, 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            root.view.dispatchTouchEvent(event)
+            event.recycle()
+        }
+    }
+
+    private fun gesture(root: ViewRootForTest, from: Offset, drag: Offset = Offset.Zero) {
+        val main = shadowOf(Looper.getMainLooper())
+        val finger = Touch(root, from)
+        if (drag != Offset.Zero) {
+            for (i in 1..4) {
+                main.idleFor(Duration.ofMillis(45))
+                finger.move(from + drag * (i / 4f))
+            }
+        }
+        main.idleFor(Duration.ofMillis(80))
+        finger.up()
     }
 }

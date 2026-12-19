@@ -1,10 +1,8 @@
 package com.physicsmap.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,24 +34,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.physicsmap.app.data.model.ConceptualBridge
@@ -64,10 +49,8 @@ import com.physicsmap.app.ui.components.HardwareCard
 import com.physicsmap.app.ui.components.LatexMathView
 import com.physicsmap.app.ui.components.LedDot
 import com.physicsmap.app.ui.components.OledBay
-import com.physicsmap.app.ui.components.drawMasteryLevelRing
+import com.physicsmap.app.ui.components.MasteryLevelRing
 import com.physicsmap.app.ui.theme.LocalHardwareColors
-import com.physicsmap.app.ui.theme.OledArcDim
-import com.physicsmap.app.ui.theme.OledPitchBlack
 import com.physicsmap.app.ui.theme.OledSignalRed
 import com.physicsmap.app.ui.theme.OledTextMuted
 import com.physicsmap.app.ui.theme.OledTextPrimary
@@ -227,8 +210,7 @@ fun NodeDetailScreen(
                 }
             }
 
-            // Recessed Pitch-Black OLED 1-Hop Interactive Blueprint Canvas
-            item {
+            if (node.prerequisites.isNotEmpty() || node.unlocks.isNotEmpty() || relatedBridges.isNotEmpty()) item {
                 OledBay(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier
@@ -236,33 +218,8 @@ fun NodeDetailScreen(
                             .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = "1-HOP BLUEPRINT",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = OledTextMuted,
-                            )
-                            Text(
-                                text = "←${node.prerequisites.size} · ${node.unlocks.size}→",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = OledSignalRed,
-                            )
-                        }
-                        OneHopBlueprintCanvas(
-                            centerId = node.id,
-                            centerLevel = progress.mastery,
-                            prerequisites = node.prerequisites.take(4),
-                            unlocks = node.unlocks.take(4),
-                            progressMap = progressMap,
-                            onNodeClick = onJumpToNode,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(184.dp),
-                        )
+                        RelatedNodes("前置", node.prerequisites, progressMap, onJumpToNode)
+                        RelatedNodes("后续", node.unlocks, progressMap, onJumpToNode)
                         if (relatedBridges.isNotEmpty()) {
                             Row(
                                 modifier = Modifier
@@ -517,100 +474,37 @@ private fun HardwareFlagChip(
 }
 
 @Composable
-private fun OneHopBlueprintCanvas(
-    centerId: String,
-    centerLevel: MasteryLevel,
-    prerequisites: List<String>,
-    unlocks: List<String>,
-    progressMap: Map<String, NodeProgress>,
-    onNodeClick: (String) -> Unit,
-    modifier: Modifier = Modifier,
+private fun RelatedNodes(
+    label: String,
+    ids: List<String>,
+    progress: Map<String, NodeProgress>,
+    onJump: (String) -> Unit,
 ) {
-    var boxSize by remember { mutableStateOf(IntSize.Zero) }
-    val measurer = rememberTextMeasurer()
-
-    Canvas(
-        modifier = modifier
-            .onSizeChanged { boxSize = it }
-            .pointerInput(prerequisites, unlocks, boxSize) {
-                detectTapGestures { pos ->
-                    val w = boxSize.width.toFloat()
-                    val h = boxSize.height.toFloat()
-                    val hitRadius = 26.dp.toPx()
-                    val leftNodes = prerequisites.mapIndexed { i, id ->
-                        id to Offset(w * 0.16f, (h / (prerequisites.size + 1)) * (i + 1))
-                    }
-                    val rightNodes = unlocks.mapIndexed { i, id ->
-                        id to Offset(w * 0.84f, (h / (unlocks.size + 1)) * (i + 1))
-                    }
-                    val hit = (leftNodes + rightNodes).firstOrNull { (_, pt) ->
-                        val dx = pos.x - pt.x
-                        val dy = pos.y - pt.y
-                        dx * dx + dy * dy <= hitRadius * hitRadius
-                    }
-                    if (hit != null) onNodeClick(hit.first)
-                }
-            },
+    if (ids.isEmpty()) return
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        val w = size.width
-        val h = size.height
-        val center = Offset(w / 2f, h / 2f)
-
-        val leftPts = prerequisites.mapIndexed { i, id ->
-            id to Offset(w * 0.16f, (h / (prerequisites.size + 1)) * (i + 1))
+        Text("$label ${ids.size}", style = MaterialTheme.typography.labelSmall, color = OledTextMuted)
+        Row(
+            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            for (id in ids) {
+                Row(
+                    modifier = Modifier.clip(CircleShape).background(Color(0xFF1A1C22))
+                        .clickable { onJump(id) }.padding(horizontal = 10.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    MasteryLevelRing(
+                        level = progress[id]?.mastery ?: MasteryLevel.UNTESTED,
+                        size = 16.dp,
+                        strokeWidth = 2.dp,
+                    )
+                    Text(id, style = MaterialTheme.typography.labelMedium, color = OledTextPrimary)
+                }
+            }
         }
-        val rightPts = unlocks.mapIndexed { i, id ->
-            id to Offset(w * 0.84f, (h / (unlocks.size + 1)) * (i + 1))
-        }
-
-        leftPts.forEach { (_, pt) ->
-            drawLine(
-                color = OledSignalRed.copy(alpha = 0.7f),
-                start = pt,
-                end = center,
-                strokeWidth = 1.4.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())),
-            )
-        }
-        rightPts.forEach { (_, pt) ->
-            drawLine(
-                color = OledTextPrimary.copy(alpha = 0.6f),
-                start = center,
-                end = pt,
-                strokeWidth = 1.2.dp.toPx(),
-            )
-        }
-
-        fun drawBlueprintNode(id: String, pt: Offset, rad: Float, level: MasteryLevel, highlight: Boolean) {
-            drawCircle(OledPitchBlack, rad + 2.dp.toPx(), pt)
-            drawCircle(if (highlight) Color(0xFF1D1313) else Color(0xFF14161B), rad * 0.82f, pt)
-            drawMasteryLevelRing(
-                center = pt,
-                radius = rad,
-                strokePx = if (highlight) 3.dp.toPx() else 2.dp.toPx(),
-                level = if (highlight && level == MasteryLevel.UNTESTED) MasteryLevel.L1 else level,
-                signalRed = OledSignalRed,
-                bright = OledTextPrimary,
-                dim = OledArcDim,
-            )
-            val m = measurer.measure(
-                id,
-                TextStyle(
-                    color = if (highlight) OledTextPrimary else OledTextMuted,
-                    fontSize = if (highlight) 11.sp else 9.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = if (highlight) FontWeight.Bold else FontWeight.Medium,
-                ),
-            )
-            drawText(m, topLeft = Offset(pt.x - m.size.width / 2f, pt.y - m.size.height / 2f))
-        }
-
-        leftPts.forEach { (id, pt) ->
-            drawBlueprintNode(id, pt, 16.dp.toPx(), progressMap[id]?.mastery ?: MasteryLevel.UNTESTED, false)
-        }
-        rightPts.forEach { (id, pt) ->
-            drawBlueprintNode(id, pt, 16.dp.toPx(), progressMap[id]?.mastery ?: MasteryLevel.UNTESTED, false)
-        }
-        drawBlueprintNode(centerId, center, 26.dp.toPx(), centerLevel, true)
     }
 }

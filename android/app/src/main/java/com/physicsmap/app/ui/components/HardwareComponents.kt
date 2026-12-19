@@ -28,7 +28,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -201,15 +200,7 @@ fun MasteryDotStrip(
     }
 }
 
-/**
- * 4-quadrant circular Level Ring encoding mastery visually:
- * - 待测: faint dashed circle
- * - L0: hollow dotted dim ring
- * - L1: 1/4 Signal Red arc
- * - L2: 2/4 luminous arc
- * - L3: 3/4 luminous arc
- * - L4: full 360° closed bright ring
- */
+/** One lit quadrant per level. L0 uses a red track to distinguish it from untested. */
 @Composable
 fun MasteryLevelRing(
     level: MasteryLevel,
@@ -241,69 +232,39 @@ fun DrawScope.drawMasteryLevelRing(
     bright: Color,
     dim: Color,
 ) {
+    drawSegmentedRing(
+        center = center,
+        radius = radius,
+        strokePx = strokePx,
+        fraction = level.ringSegments / 4f,
+        track = when (level) {
+            MasteryLevel.UNTESTED -> dim
+            MasteryLevel.L0 -> signalRed.copy(alpha = 0.48f)
+            else -> dim.copy(alpha = 0.75f)
+        },
+        highlight = if (level == MasteryLevel.L1) signalRed else bright,
+    )
+}
+
+/** Flat ends keep the gaps open on small rings and at full progress. */
+internal fun DrawScope.drawSegmentedRing(
+    center: Offset,
+    radius: Float,
+    strokePx: Float,
+    fraction: Float,
+    track: Color,
+    highlight: Color,
+) {
     val topLeft = Offset(center.x - radius, center.y - radius)
     val arcSize = Size(radius * 2f, radius * 2f)
-
-    if (level == MasteryLevel.UNTESTED) {
-        drawCircle(
-            color = dim,
-            radius = radius,
-            center = center,
-            style = Stroke(
-                width = strokePx * 0.78f,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(strokePx * 1.8f, strokePx * 1.8f)),
-            ),
-        )
-        return
-    }
-
-    if (level == MasteryLevel.L0) {
-        drawCircle(
-            color = signalRed.copy(alpha = 0.55f),
-            radius = radius,
-            center = center,
-            style = Stroke(
-                width = strokePx * 0.85f,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(strokePx * 1.2f, strokePx * 2.2f)),
-            ),
-        )
-        return
-    }
-
-    val segments = level.ringSegments
-    val gapDeg = if (segments == 4) 0f else 12f
-    val segSweep = 90f - gapDeg
-
-    if (segments == 4) {
-        drawArc(
-            color = bright,
-            startAngle = -90f,
-            sweepAngle = 360f,
-            useCenter = false,
-            topLeft = topLeft,
-            size = arcSize,
-            style = Stroke(width = strokePx, cap = StrokeCap.Round),
-        )
-        return
-    }
-
-    for (q in 0 until 4) {
-        val start = -90f + q * 90f + gapDeg / 2f
-        val isLit = q < segments
-        val arcColor = when {
-            !isLit -> dim.copy(alpha = 0.65f)
-            segments == 1 -> signalRed
-            else -> bright
-        }
-        drawArc(
-            color = arcColor,
-            startAngle = start,
-            sweepAngle = segSweep,
-            useCenter = false,
-            topLeft = topLeft,
-            size = arcSize,
-            style = Stroke(width = strokePx, cap = StrokeCap.Round),
-        )
+    val stroke = Stroke(width = strokePx)
+    val gap = 14f
+    val sweep = 90f - gap
+    repeat(4) { index ->
+        val start = -90f + index * 90f + gap / 2f
+        val fill = (fraction * 4f - index).coerceIn(0f, 1f)
+        if (fill < 1f) drawArc(track, start, sweep, false, topLeft, arcSize, style = stroke)
+        if (fill > 0f) drawArc(highlight, start, sweep * fill, false, topLeft, arcSize, style = stroke)
     }
 }
 

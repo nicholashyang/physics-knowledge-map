@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -53,6 +54,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
@@ -168,7 +171,7 @@ class MainActivity : ComponentActivity() {
 private enum class BottomTab(val route: String, val label: String, val icon: ImageVector) {
     DASHBOARD("dashboard", "总览", Icons.Rounded.Dashboard),
     MAP("map", "图谱", Icons.Rounded.Hub),
-    EXAM("exam/{nodeId}", "口试", Icons.Rounded.GraphicEq),
+    EXAM("exam/{nodeId}", "测试", Icons.Rounded.GraphicEq),
     SETTINGS("settings", "设置", Icons.Rounded.Tune),
 }
 
@@ -191,6 +194,10 @@ private fun PhysicsMapApp(
     val themeMode by vm.themeMode.collectAsState()
     val focusedNodeId by vm.focusedNodeId.collectAsState()
     val mapFilter by vm.mapFilter.collectAsState()
+    // The visible map level can change several times before a stroke is committed.
+    var showingDomains by remember(currentRoute, mapFilter.isListMode, mapFilter.selectedDomainId) {
+        mutableStateOf(mapFilter.selectedDomainId == null)
+    }
     val provider by vm.providers.state.collectAsState()
     val dataTransfer by vm.dataTransfer.collectAsState()
     val update by vm.updateState.collectAsState()
@@ -234,7 +241,7 @@ private fun PhysicsMapApp(
                 DashboardScreen(
                     metrics = metrics,
                     onSearchClick = {
-                        vm.updateMapFilter(MapFilterState(isListMode = false))
+                        vm.updateMapFilter(MapFilterState(isListMode = true))
                         navController.navigate("map") { launchSingleTop = true }
                     },
                     onDomainClick = { domainId ->
@@ -260,12 +267,13 @@ private fun PhysicsMapApp(
             composable("map") {
                 KnowledgeMapScreen(
                     domains = graph.domains,
+                    modules = graph.modules,
                     allNodes = graph.nodes,
-                    bridges = graph.bridges,
                     progressMap = progressMap,
                     focusedNodeId = focusedNodeId,
                     filter = mapFilter,
                     onFilterChange = vm::updateMapFilter,
+                    onShowDomains = { showingDomains = it },
                     onSelectNode = vm::selectNode,
                     onOpenNodeDetail = { id ->
                         vm.selectNode(id)
@@ -365,6 +373,7 @@ private fun PhysicsMapApp(
         if (showBottomBar) {
             HardwareBottomCapsuleBar(
                 currentRoute = currentRoute,
+                iconsOnly = currentRoute == "map" && !mapFilter.isListMode && showingDomains,
                 focusedNodeId = focusedNodeId,
                 onNavigate = { tab ->
                     val dest = if (tab == BottomTab.EXAM) "exam/$focusedNodeId" else tab.route
@@ -379,6 +388,7 @@ private fun PhysicsMapApp(
 @Composable
 private fun HardwareBottomCapsuleBar(
     currentRoute: String,
+    iconsOnly: Boolean,
     focusedNodeId: String,
     onNavigate: (BottomTab) -> Unit,
     modifier: Modifier = Modifier,
@@ -389,6 +399,12 @@ private fun HardwareBottomCapsuleBar(
     val barBorder = if (onMap) Color(0xFF2B2E36) else hw.hairline
     val inactiveInk = if (onMap) Color(0xFF787C85) else hw.inkMuted
     val activeInk = if (onMap) Color(0xFFF4F5F7) else hw.inkPrimary
+    // Keep the board at the same height when the tab captions reappear.
+    val tabHeight = if (onMap) {
+        val style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp)
+        val label = rememberTextMeasurer().measure(BottomTab.MAP.label, style)
+        with(LocalDensity.current) { (20.dp.roundToPx() + 2.dp.roundToPx() + label.size.height).toDp() }
+    } else 0.dp
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -412,14 +428,15 @@ private fun HardwareBottomCapsuleBar(
                     modifier = Modifier
                         .clip(CircleShape)
                         .clickable { onNavigate(tab) }
-                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                        .padding(horizontal = 14.dp, vertical = 4.dp)
+                        .heightIn(min = tabHeight),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                 ) {
                     Box(contentAlignment = Alignment.TopEnd) {
                         Icon(
                             imageVector = tab.icon,
-                            contentDescription = if (tab == BottomTab.EXAM) "口试 $focusedNodeId" else tab.label,
+                            contentDescription = if (tab == BottomTab.EXAM) "${tab.label} $focusedNodeId" else tab.label,
                             tint = if (selected) activeInk else inactiveInk,
                             modifier = Modifier.size(20.dp),
                         )
@@ -431,7 +448,7 @@ private fun HardwareBottomCapsuleBar(
                             )
                         }
                     }
-                    Text(
+                    if (!iconsOnly) Text(
                         text = tab.label,
                         style = MaterialTheme.typography.labelSmall,
                         fontSize = 10.sp,

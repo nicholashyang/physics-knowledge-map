@@ -131,14 +131,14 @@ fun DashboardDarkPreview() {
     }
 }
 
-@Preview(name = "2. Knowledge Map (Fractal OLED)", widthDp = 390, heightDp = 884, showBackground = true)
+@Preview(name = "2. Knowledge Map (Domains)", widthDp = 390, heightDp = 884, showBackground = true)
 @Composable
-fun KnowledgeMapFractalPreview() {
+fun KnowledgeMapPreview() {
     PhysicsKnowledgeMapTheme(ThemeMode.LIGHT_CHASSIS) {
         KnowledgeMapScreen(
             domains = previewDomains,
+            modules = emptyList(),
             allNodes = previewNodes,
-            bridges = previewBridges,
             progressMap = previewProgress,
             focusedNodeId = "F1.4",
             filter = MapFilterState(),

@@ -6,6 +6,12 @@
 
 > 核心入口：[总览图谱 (00_Physics_Master_Map.md)](00_Physics_Master_Map.md) · [校准日志 (99_Calibration_Log.md)](99_Calibration_Log.md)
 
+## PKM · Android 应用
+
+[下载最新正式版](https://github.com/nicholashyang/physics-knowledge-map/releases/latest)（Android 8.0 及以上）。从 v0.2.0 起，应用在桌面显示为 **PKM**，底部菜单的「口试」改为「测试」。
+
+在「图谱」中，向任一领域图标滑动，线路会沿滑动方向点亮，模块随之展开。按住可暂停，反向拖动可沿原路收回。也可以直接点选领域图标。点选模块后，从列表打开知识点详情。
+
 ## Android 服务设置与数据迁移
 
 在「设置 → OpenAI」填写个人 API Key，选择账号可用的模型和接口，点击「测试连接」。新安装默认使用 [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna)。官方地址固定为 `https://api.openai.com/v1`，应用会按选项添加 `/chat/completions` 或 `/responses`。测试会发送一条可能计费的短消息，只有收到有效文本才显示成功。口试时会发送所选知识点的提示、最近 11 条文字记录以及本次消息和附件。
@@ -25,7 +31,7 @@
 
 1. 在 [构建配置](android/app/build.gradle.kts) 同时递增 `versionCode` 和三段式 `versionName`。在仓库根目录运行 `(cd android && ./gradlew testDebugUnitTest lintDebug assembleRelease)`。
 2. 在本地设置 `ANDROID_HOME`、`PKM_KEYSTORE` 和 `PKM_KEY_ALIAS`，指向 Android SDK、固定的签名文件及其别名。运行 [本地打包脚本](scripts/package_android_release.sh)，按提示输入密码。脚本默认使用 Build Tools 35.0.0，可用 `ANDROID_BUILD_TOOLS` 指定其他版本。脚本会将签名包及校验文件另存到 `android/dist/`。请保管好签名文件，不要提交到仓库。
-3. 核对签名证书与已安装版本一致。以版本 `0.1.2` 为例，在本仓库用标签 `v0.1.2` 发布正式版本，上传 `android/dist/physics-knowledge-map-v0.1.2.apk`，标记为最新版本。应用检查附件名、大小、GitHub 提供的 SHA-256、包名、版本号和签名。草稿、预发布版及临时调试包不会触发更新。
+3. 核对签名证书与已安装版本一致。以版本 `0.2.0` 为例，在本仓库用标签 `v0.2.0` 发布正式版本，上传 `android/dist/physics-knowledge-map-v0.2.0.apk` 和同名的 `.apk.sha256` 校验文件，标记为最新版本。应用检查附件名、大小、GitHub 提供的 SHA-256、包名、版本号和签名。草稿、预发布版及临时调试包不会触发更新。
 
 ---
 

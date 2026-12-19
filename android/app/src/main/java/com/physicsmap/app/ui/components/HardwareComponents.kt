@@ -398,16 +398,14 @@ fun DomainPhysicsEmblem(
     }
 }
 
-/**
- * Offline bundled KaTeX WebView renderer (uses file:///android_asset/katex/).
- * Falls back to clean monospace Compose text in @Preview inspection mode.
- */
+/** Offline bundled KaTeX renderer with a plain text fallback in Compose previews. */
 @Composable
-fun LatexMathView(
+internal fun LatexMathView(
     content: String,
     modifier: Modifier = Modifier,
     onDarkSurface: Boolean = false,
     textSizeSp: Int = 14,
+    nodeStyle: NodeTextStyle? = null,
 ) {
     val hw = LocalHardwareColors.current
     val useDark = onDarkSurface || hw.isDarkChassis
@@ -430,7 +428,7 @@ fun LatexMathView(
 
     AndroidView(
         modifier = modifier.fillMaxWidth(),
-        factory = ::MathWebView,
+        factory = { MathWebView(it, nodeStyle) },
         onRelease = { it.destroy() },
         update = { it.showMessage(content, useDark, textSizeSp) },
     )

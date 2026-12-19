@@ -1,0 +1,46 @@
+body {
+  margin: 0;
+  padding: 4px 0;
+  color: #111315;
+  font-family: -apple-system, 'Noto Sans SC', sans-serif;
+  line-height: 1.6;
+  overflow-wrap: break-word;
+  /* Keep full-width punctuation inside narrow reading panes. */
+  text-spacing-trim: space-all;
+}
+body.dark { color: #F4F5F7; }
+/* Keep multiline delimiters in one text node for KaTeX. */
+#message { white-space: pre-wrap; }
+body[data-style="Heading"], body[data-style="ListTitle"], body[data-style="Preview"] {
+  padding: 0;
+  line-height: 1.38;
+  font-weight: 600;
+}
+body[data-style="Heading"] { font-weight: 700; }
+body[data-style="Reference"] { padding: 0; line-height: 1.42; }
+body[data-style="Preview"] #message {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body[data-style="Preview"] .katex { max-width: none; }
+.katex { white-space: normal; }
+/* Let a long fraction scroll on its own when the reading pane narrows. */
+span:not(.katex-display) > .katex {
+  display: inline-block;
+  box-sizing: border-box;
+  padding-inline-end: 0.16em;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  vertical-align: middle;
+}
+.katex-display { overflow-x: auto; overflow-y: hidden; margin: 8px 0; }
+code {
+  font-family: 'Source Code Pro', monospace;
+  background: #E8EAEE;
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-size: 0.9em;
+}
+.dark code { background: #191B20; }

@@ -148,7 +148,7 @@ flowchart LR
 #### 核心内容清单
 - 核反应运动学：$Q$ 值定义、吸热反应实验室系阈值能量 $T_{\text{th}} = -Q \frac{m_1 + m_2 + m_3 + m_4}{2 m_2}$（或精确相对论表达）与动量-能量关系
 - 分波散射与复 $S$-矩阵（$S_l = \eta_l e^{2i\delta_l}, |\eta_l| \le 1$）：弹性截面 $\sigma_{\text{el}}$、反应（吸收）截面 $\sigma_{\text{reac}}$ 与总截面约束；阴影（衍射）散射原理与高能黑盘极限 $\sigma_{\text{el}} = \sigma_{\text{reac}} = \pi R^2, \sigma_{\text{tot}} = 2\pi R^2$
-- Bohr 复合核（Compound Nucleus）假说与单能级 Breit-Wigner 共振公式：$\sigma_{ab}(E) = \pi\lambdabar^2 g_J \frac{\Gamma_a \Gamma_b}{(E-E_R)^2 + \Gamma^2/4}$ 及其低能慢中子 $1/v$ 俘获律
+- Bohr 复合核（Compound Nucleus）假说与单能级 Breit-Wigner 共振公式：$\sigma_{ab}(E) = \pi\bar{\lambda}^2 g_J \frac{\Gamma_a \Gamma_b}{(E-E_R)^2 + \Gamma^2/4}$ 及其低能慢中子 $1/v$ 俘获律
 - 光学模型势 $U(r) = V(r) + iW(r)$（虚部描述通量向非弹性/反应道损失）与直接反应（如 $(d,p)$ 剥离反应角分布峰定位转移角动量 $l$）
 - 核裂变与恒星热核聚变：Bohr-Wheeler 液滴分裂参数 $Z^2/A$、对称/非对称裂变与双峰裂变垒；热核反应率 $\langle\sigma v\rangle$、天体物理 $S(E)$ 因子与 Maxwell-Boltzmann 乘积 Gamow 穿透峰
 

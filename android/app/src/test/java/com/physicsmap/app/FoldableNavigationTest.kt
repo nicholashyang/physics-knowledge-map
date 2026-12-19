@@ -29,6 +29,7 @@ import com.physicsmap.app.data.local.CallStatus
 import com.physicsmap.app.data.model.TokenUsage
 import com.physicsmap.app.data.model.ReasoningEffort
 import com.physicsmap.app.data.model.ThemeMode
+import com.physicsmap.app.ui.components.FormulaView
 import com.physicsmap.app.update.PhysicsMapApplication
 import com.physicsmap.app.viewmodel.AppViewModel
 import java.io.File
@@ -264,6 +265,33 @@ class FoldableNavigationTest {
         assertTrue(hasDetail("F1.4"))
         click("启动 AI 博士口试校准")
         assertTrue(button("发送").height > 0)
+    }
+
+    @Test fun bundledEwNodesOpenWithTypesetTitlesAndBodyWithoutJavascript() {
+        click("图谱")
+        click("搜索")
+        for (id in listOf("EW4.3", "EW4.4")) {
+            edit(id)
+            val title = graph.nodes.single { it.id == id }.title
+            val deadline = System.nanoTime() + 5_000_000_000L
+            while (true) {
+                settle()
+                val pages = controller.get().window.decorView.allViews.filterIsInstance<FormulaView>()
+                    .filterNot { it.settings.javaScriptEnabled }
+                    .mapNotNull { shadowOf(it).lastLoadDataWithBaseURL?.data }.toList()
+                fun hasPage(style: String, phrase: String) = pages.any {
+                    "data-style=\"$style\"" in it && phrase in it && "katex-html" in it && '$' !in it
+                }
+                val body = if (id == "EW4.3") "永久电偶极矩" else "缪子反常磁矩"
+                val heading = title.substringBefore('（')
+                if (hasPage("Body", body) && ('$' !in title ||
+                    hasPage("ListTitle", heading) && hasPage("Heading", heading))) break
+                check(System.nanoTime() < deadline) { "Missing pre-rendered content for $id" }
+                Thread.sleep(10)
+            }
+            assertTrue(hasText(title))
+            assertTrue(hasDetail(id))
+        }
     }
 
     @Test fun examKeepsDraftPhotoAndSingleInFlightReply() {

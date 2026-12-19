@@ -46,10 +46,12 @@ import com.physicsmap.app.data.model.MasteryLevel
 import com.physicsmap.app.data.model.NodeProgress
 import com.physicsmap.app.data.model.PhysicsNode
 import com.physicsmap.app.ui.components.HardwareCard
-import com.physicsmap.app.ui.components.LatexMathView
 import com.physicsmap.app.ui.components.LedDot
 import com.physicsmap.app.ui.components.OledBay
 import com.physicsmap.app.ui.components.MasteryLevelRing
+import com.physicsmap.app.ui.components.NodeText
+import com.physicsmap.app.ui.components.NodeTextStyle
+import com.physicsmap.app.ui.components.rememberNodeMath
 import com.physicsmap.app.ui.theme.LocalHardwareColors
 import com.physicsmap.app.ui.theme.OledSignalRed
 import com.physicsmap.app.ui.theme.OledTextMuted
@@ -70,6 +72,7 @@ fun NodeDetailScreen(
     modifier: Modifier = Modifier,
 ) {
     val hw = LocalHardwareColors.current
+    val math = rememberNodeMath(node.id)
     val relatedBridges = remember(bridges, node.id) {
         bridges.filter { node.id in it.nodeIds }
     }
@@ -145,11 +148,7 @@ fun NodeDetailScreen(
                         style = MaterialTheme.typography.displayLarge,
                         color = hw.inkPrimary,
                     )
-                    Text(
-                        text = node.title,
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = hw.inkPrimary,
-                    )
+                    NodeText(node.title, math, role = NodeTextStyle.Heading)
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -270,11 +269,7 @@ fun NodeDetailScreen(
                                         .clip(CircleShape)
                                         .background(hw.inkPrimary)
                                 )
-                                LatexMathView(
-                                    content = topic,
-                                    modifier = Modifier.weight(1f),
-                                    textSizeSp = 13,
-                                )
+                                NodeText(topic, math, modifier = Modifier.weight(1f))
                             }
                         }
                     }
@@ -291,9 +286,9 @@ fun NodeDetailScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         SectionTag("CHECKPOINTS · L2 / L3 / L4")
-                        if (node.checkpoints.l2.isNotBlank()) CheckpointRow("L2", node.checkpoints.l2)
-                        if (node.checkpoints.l3.isNotBlank()) CheckpointRow("L3", node.checkpoints.l3)
-                        if (node.checkpoints.l4.isNotBlank()) CheckpointRow("L4", node.checkpoints.l4)
+                        if (node.checkpoints.l2.isNotBlank()) CheckpointRow("L2", node.checkpoints.l2, math)
+                        if (node.checkpoints.l3.isNotBlank()) CheckpointRow("L3", node.checkpoints.l3, math)
+                        if (node.checkpoints.l4.isNotBlank()) CheckpointRow("L4", node.checkpoints.l4, math)
                     }
                 }
             }
@@ -323,7 +318,7 @@ fun NodeDetailScreen(
                                 )
                             }
                             node.falseKnownTraps.forEach { trap ->
-                                LatexMathView(content = trap, textSizeSp = 13)
+                                NodeText(trap, math)
                             }
                         }
                     }
@@ -357,10 +352,10 @@ fun NodeDetailScreen(
                                     color = hw.moduleAltSurface,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    Text(
-                                        text = ref.replace("*", ""),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = hw.inkPrimary,
+                                    NodeText(
+                                        content = ref,
+                                        math = math,
+                                        role = NodeTextStyle.Reference,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                     )
                                 }
@@ -417,7 +412,7 @@ private fun SectionTag(text: String) {
 }
 
 @Composable
-private fun CheckpointRow(levelCode: String, text: String) {
+private fun CheckpointRow(levelCode: String, text: String, math: Map<String, String>?) {
     val hw = LocalHardwareColors.current
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -434,7 +429,7 @@ private fun CheckpointRow(levelCode: String, text: String) {
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
             )
         }
-        LatexMathView(content = text, modifier = Modifier.weight(1f), textSizeSp = 13)
+        NodeText(text, math, modifier = Modifier.weight(1f))
     }
 }
 

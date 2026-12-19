@@ -6,16 +6,27 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+val mathAssets = layout.buildDirectory.dir("generated/nodeMathAssets")
+val renderGraphMath by tasks.registering(Exec::class) {
+    val script = rootProject.file("../scripts/render_graph_math.cjs")
+    inputs.files(script, "src/main/assets/knowledge_graph.json", "src/main/assets/katex/katex.min.js")
+    outputs.dir(mathAssets)
+    commandLine("node", script, mathAssets.get().asFile)
+}
+
+tasks.named("preBuild") { dependsOn(renderGraphMath) }
+
 android {
     namespace = "com.physicsmap.app"
     compileSdk = 35
+    sourceSets["main"].assets.srcDir(mathAssets)
 
     defaultConfig {
         applicationId = "com.physicsmap.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.3.2"
+        versionCode = 8
+        versionName = "0.3.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

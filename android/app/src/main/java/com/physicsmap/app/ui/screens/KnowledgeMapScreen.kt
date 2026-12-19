@@ -68,6 +68,7 @@ import com.physicsmap.app.ui.PaneSplit
 import com.physicsmap.app.ui.components.LedDot
 import com.physicsmap.app.ui.components.MasteryDotStrip
 import com.physicsmap.app.ui.components.MasteryLevelRing
+import com.physicsmap.app.ui.components.NodeListTitle
 import com.physicsmap.app.ui.theme.LocalHardwareColors
 
 data class MapFilterState(
@@ -483,13 +484,7 @@ private fun NodePreview(node: PhysicsNode, progress: NodeProgress?, onClick: () 
                         fontSize = 10.sp,
                     )
                 }
-                Text(
-                    text = node.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = hw.inkPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                NodeListTitle(node, preview = true)
                 MasteryDotStrip(level = mastery)
             }
             Box(
@@ -628,11 +623,7 @@ private fun CompactNodeListView(
                 ) {
                     MasteryLevelRing(level = lv, size = 26.dp, strokeWidth = 2.2.dp, onOled = false)
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(
-                            text = node.title,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = hw.inkPrimary,
-                        )
+                        NodeListTitle(node)
                         Text(
                             text = "${node.id}  ·  ${lv.shortLabel}",
                             style = MaterialTheme.typography.labelSmall,

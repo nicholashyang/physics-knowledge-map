@@ -1,41 +1,37 @@
-@file:Suppress("DEPRECATION") // Robolectric's active-network test fixture uses NetworkInfo.
-
 package com.physicsmap.app.update
 
 import android.app.Application
 import android.app.job.JobInfo
 import android.app.job.JobScheduler
-import android.content.pm.PackageInfo
-import android.content.pm.Signature
-import android.content.pm.SigningInfo
-import android.net.ConnectivityManager
-import android.net.NetworkInfo
-import com.physicsmap.app.BuildConfig
+import android.content.ComponentName
+import android.content.Context
+import android.net.Uri
+import androidx.room.Room
+import com.physicsmap.app.data.local.AppDatabase
+import com.physicsmap.app.data.local.ExamMessageEntity
+import com.physicsmap.app.data.local.NodeProgressEntity
+import java.io.File
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
-import okio.ByteString.Companion.encodeUtf8
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowNetworkInfo
-import java.io.File
-import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class AppUpdaterIntegrationTest {
     private val app get() = RuntimeEnvironment.getApplication()
-    private val version = "99.0.0"
-    private val digest = "sha256:${"apk".encodeUtf8().sha256().hex()}"
+    private val prefs get() = app.getSharedPreferences("app_updates", Context.MODE_PRIVATE)
     private val metadata = """
-        {"tag_name":"v$version","draft":false,"prerelease":false,"assets":[
-          {"name":"physics-knowledge-map-v$version.apk","state":"uploaded","size":3,"digest":"$digest"}
+        {"tag_name":"v99.0.0","draft":false,"prerelease":false,"assets":[
+          {"name":"physics-knowledge-map-v99.0.0-release.apk","state":"uploaded"}
         ]}
     """.trimIndent()
 
@@ -45,84 +41,79 @@ class AppUpdaterIntegrationTest {
         }.callTimeout(3, TimeUnit.SECONDS).build(),
     ))
 
-    @Test fun registersOnePersistentJobAndRespectsOptOutAcrossRestart() = runBlocking {
+    @Test fun foregroundCheckCachesOnlyTheVersionUntilManualRefreshOrExpiry() = runBlocking {
         MockWebServer().use { server ->
-            val updater = updater(server)
-            val scheduler = app.getSystemService(JobScheduler::class.java)!!
-            updater.schedule()
-            updater.schedule()
-            val job = scheduler.allPendingJobs.single { it.service.className == UpdateJobService::class.java.name }
-            assertTrue(job.isPersisted)
-            assertEquals(JobInfo.NETWORK_TYPE_UNMETERED, job.networkType)
-            assertEquals(TimeUnit.HOURS.toMillis(12), job.intervalMillis)
-            updater.setAutomatic(false)
-            assertNull(scheduler.getPendingJob(job.id))
-            val reopened = updater(server)
-            assertFalse(reopened.state.value.automatic)
-            reopened.refresh()
-            assertEquals(0, server.requestCount)
-        }
-    }
-
-    private fun connect(type: Int) {
-        val info = ShadowNetworkInfo.newInstance(NetworkInfo.DetailedState.CONNECTED, type, 0, true, true)
-        shadowOf(app.getSystemService(ConnectivityManager::class.java)!!).setActiveNetworkInfo(info)
-    }
-
-    // Simulate the Android package parser. File bytes and digests still go through the real downloader.
-    private fun configurePackageManager(sameSigner: Boolean) {
-        val pm = shadowOf(app.packageManager)
-        fun info(name: String, code: Int, signer: String) = PackageInfo().apply {
-            packageName = app.packageName
-            versionName = name
-            longVersionCode = code.toLong()
-            signatures = arrayOf(Signature(signer))
-            signingInfo = SigningInfo().apply { shadowOf(this).setSignatures(arrayOf(Signature(signer))) }
-        }
-        pm.installPackage(info(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, "00"))
-        val candidate = info(version, BuildConfig.VERSION_CODE + 1, if (sameSigner) "00" else "01")
-        for (name in listOf("pending.apk", "$version.apk")) {
-            pm.setPackageArchiveInfo(File(app.cacheDir, "updates/$name").path, candidate)
-        }
-    }
-
-    @Test fun defersMeteredDownloadsThenVerifiesAgainBeforeHandingToInstaller() = runBlocking {
-        MockWebServer().use { server ->
-            configurePackageManager(sameSigner = true)
-            connect(ConnectivityManager.TYPE_MOBILE)
             server.enqueue(MockResponse().setBody(metadata))
-            server.enqueue(MockResponse().setBody("apk"))
-            val check = updater(server)
-            check.refresh()
-            assertEquals(version, check.state.value.available)
-            assertFalse(check.state.value.ready)
+            server.enqueue(MockResponse().setBody(metadata))
+            server.enqueue(MockResponse().setResponseCode(503))
+            updater(server).refresh()
+            val reopened = updater(server)
+            reopened.refresh()
+            assertEquals("99.0.0", reopened.state.value.available)
             assertEquals(1, server.requestCount)
-            connect(ConnectivityManager.TYPE_WIFI)
-            val reopened = updater(server)
+            prefs.edit().putLong("checked", System.currentTimeMillis() - TimeUnit.HOURS.toMillis(12)).apply()
             reopened.refresh()
             assertEquals(2, server.requestCount)
-            assertTrue(reopened.state.value.message, reopened.state.value.ready)
-            val file = checkNotNull(reopened.installerFile())
-            assertEquals("apk", file.readText())
-            file.writeText("bad")
-            assertNull(reopened.installerFile())
-            assertFalse(file.exists())
-            assertFalse(reopened.state.value.ready)
+            reopened.refresh(manual = true)
+            assertEquals(3, server.requestCount)
+            assertFalse(reopened.state.value.busy)
+            assertTrue(reopened.state.value.message.contains("暂时无法检查更新"))
+            assertFalse(File(app.cacheDir, "updates").exists())
+            assertTrue(app.getSystemService(JobScheduler::class.java)!!.allPendingJobs.isEmpty())
         }
     }
 
-    @Test fun rejectsWrongSigningCertificateEvenWithMatchingDownloadDigest() = runBlocking {
+    @Test fun optOutSurvivesUpgradeAndStillAllowsManualChecks() = runBlocking {
         MockWebServer().use { server ->
-            configurePackageManager(sameSigner = false)
-            connect(ConnectivityManager.TYPE_WIFI)
-            server.enqueue(MockResponse().setBody(metadata))
-            server.enqueue(MockResponse().setBody("apk"))
+            prefs.edit().putBoolean("automatic", false).apply()
             val check = updater(server)
             check.refresh()
-            assertEquals(2, server.requestCount)
-            assertTrue(check.state.value.message, check.state.value.message.contains("签名"))
-            assertFalse(check.state.value.ready)
-            assertTrue(File(app.cacheDir, "updates").listFiles().isNullOrEmpty())
+            assertFalse(check.state.value.automatic)
+            assertEquals(0, server.requestCount)
+            server.enqueue(MockResponse().setBody(metadata))
+            check.refresh(manual = true)
+            assertEquals("99.0.0", check.state.value.available)
+            assertEquals(1, server.requestCount)
+            assertFalse(updater(server).state.value.automatic)
+        }
+    }
+
+    @Test fun retiresOnlyLegacyInstallerAndPreservesExistingDataOnReopen() = runBlocking(Dispatchers.IO) {
+        val scheduler = app.getSystemService(JobScheduler::class.java)!!
+        val service = ComponentName(app, "com.physicsmap.app.update.UpdateJobService")
+        scheduler.schedule(JobInfo.Builder(1001, service).setPeriodic(TimeUnit.HOURS.toMillis(12)).build())
+        assertNotNull(scheduler.getPendingJob(1001))
+        val updates = File(app.cacheDir, "updates").apply { mkdirs() }
+        for (name in listOf("pending.apk", "0.3.1.apk")) File(updates, name).writeText("old installer")
+        prefs.edit().putString("release", "legacy").putLong("checked", 1).putBoolean("automatic", false).apply()
+        val settings = app.getSharedPreferences("pkm_secure_keystore_prefs", Context.MODE_PRIVATE)
+        settings.edit().putString("opaque-entry", "preserved").commit()
+        val photo = File(app.filesDir, "exam-images/exam-test.jpg")
+        photo.parentFile!!.mkdirs()
+        photo.writeText("photo bytes")
+        val progress = NodeProgressEntity("F1.4", "L2", isBlockingGap = true, lastSummary = "旧版记录")
+        val message = ExamMessageEntity(1L, "F1.4", "user", "推导", Uri.fromFile(photo).toString())
+        suspend fun withDatabase(block: suspend (AppDatabase) -> Unit) {
+            val db = Room.databaseBuilder(app, AppDatabase::class.java, "physics_knowledge_map.db").build()
+            try {
+                block(db)
+            } finally {
+                db.close()
+            }
+        }
+        withDatabase { db ->
+            db.nodeProgressDao().upsert(progress)
+            db.examMessageDao().insert(message)
+        }
+        repeat(2) { AppUpdater(app).refresh() }
+        assertNull(scheduler.getPendingJob(1001))
+        assertTrue(updates.listFiles().isNullOrEmpty())
+        assertFalse(prefs.contains("release"))
+        assertEquals("preserved", settings.getString("opaque-entry", null))
+        assertEquals("photo bytes", photo.readText())
+        withDatabase { db ->
+            assertEquals(progress, db.nodeProgressDao().getById("F1.4"))
+            assertEquals(listOf(message), db.examMessageDao().getForNode("F1.4"))
         }
     }
 }

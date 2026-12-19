@@ -30,15 +30,17 @@
 
 ## Android 应用更新
 
-从 `0.1.1` 起，应用在启动时和后台检查本仓库的 [GitHub Releases](https://github.com/nicholashyang/physics-knowledge-map/releases)。自动更新默认开启，成功检查后约 12 小时内复用结果。系统可能推迟后台任务。应用只在非计费网络自动下载，下载完成后在总览页提示安装。首次安装更新时，Android 可能要求允许此应用安装其他版本。可以在「设置 → 应用更新」关闭自动检查，或手动检查、下载和安装。手动下载可能消耗移动流量。
+从 v0.3.1 起，打开应用时只查询 [GitHub 最新发布页](https://github.com/nicholashyang/physics-knowledge-map/releases/latest) 的版本信息，成功后 12 小时内复用结果。原先关闭自动检查的设置会保留。在「设置 → 应用更新」可以随时检查版本或打开发布页。应用已取消后台任务、自动下载和请求安装的功能。语音输入由系统语音识别应用处理，PKM 不再申请录音权限。
 
-旧版 `0.1.0` 需要先手动覆盖安装一次。若系统提示签名不一致，请保留原应用，使用同一签名的安装包。0.1.0 和 0.1.1 的校准备份不含口试记录，卸载可能导致历史丢失。
+**手动安装请选以 `-release.apk` 结尾的文件，直接覆盖升级，保留原应用。** 包名、数据库、照片目录和设置存储保持不变。v0.3.1 在 Android 13 及以上通过[签名轮换证明](https://source.android.com/docs/security/features/apksigning/v3-1)从旧证书迁移到正式证书，在 Android 8–12L 沿用原证书。若系统阻止安装，请保留原应用和数据，记录完整提示，不要关闭安全防护或卸载重装。
+
+v0.1.0 需要手动覆盖升级。支持应用内更新的旧版可通过原入口获取兼容包，文件名以版本号和 `.apk` 结尾。兼容包与推荐包使用同一份构建，沿用原调试证书以满足旧更新器的严格校验。已装推荐包的设备请继续使用推荐包。
 
 ### 发布可升级的安装包
 
 1. 在 [构建配置](android/app/build.gradle.kts) 同时递增 `versionCode` 和三段式 `versionName`。在仓库根目录运行 `(cd android && ./gradlew testDebugUnitTest lintDebug assembleRelease)`。
-2. 在本地设置 `ANDROID_HOME`、`PKM_KEYSTORE` 和 `PKM_KEY_ALIAS`，指向 Android SDK、固定的签名文件及其别名。运行 [本地打包脚本](scripts/package_android_release.sh)，按提示输入密码。脚本默认使用 Build Tools 35.0.0，可用 `ANDROID_BUILD_TOOLS` 指定其他版本。脚本会将签名包及校验文件另存到 `android/dist/`。请保管好签名文件，不要提交到仓库。
-3. 核对签名证书与已安装版本一致。以版本 `0.3.0` 为例，在本仓库用标签 `v0.3.0` 发布正式版本，上传 `android/dist/physics-knowledge-map-v0.3.0.apk` 和同名的 `.apk.sha256` 校验文件，标记为最新版本。应用检查附件名、大小、GitHub 提供的 SHA-256、包名、版本号和签名。草稿、预发布版及临时调试包不会触发更新。
+2. 设置 `ANDROID_HOME` 并运行[本地打包脚本](scripts/package_android_release.sh)。默认使用 Build Tools 35.0.0。`PKM_SIGNING_DIR` 指向存放 `legacy.p12`、`release.p12` 和 `release.lineage` 的目录，`PKM_PASSWORD_FILE` 指向单独保管的口令文件。密钥及口令仅在仓库外保存，务必分别备份。脚本校验多代系统上的签名、数据继承能力和安装包权限。
+3. 以 `v0.3.1` 为例，将 `android/dist/` 中的 `physics-knowledge-map-v0.3.1-release.apk`、`physics-knowledge-map-v0.3.1.apk` 和各自的 `.apk.sha256` 文件一起上传到同名标签的正式发布页。将推荐包放在说明首行，核对公开下载的摘要后确认最新版本。旧版更新器仅识别兼容包名称，新版仅在推荐包已上传时提示更新。
 
 ---
 

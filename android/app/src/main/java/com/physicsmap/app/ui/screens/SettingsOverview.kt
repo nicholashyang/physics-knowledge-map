@@ -160,10 +160,9 @@ internal fun SettingsOverview(
                     selected = activePage == SettingsPage.DATA) { onPage(SettingsPage.DATA) }
                 SettingsDivider()
                 val version = when {
-                    update.ready -> "待安装"
                     update.available != null -> "有新版本"
-                    update.automatic -> "自动更新已开启"
-                    else -> "手动更新"
+                    update.automatic -> "自动检查已开启"
+                    else -> "手动检查"
                 }
                 SettingsRow(Icons.Rounded.SystemUpdate, SettingsPage.UPDATE.title, "v${BuildConfig.VERSION_NAME} · $version",
                     selected = activePage == SettingsPage.UPDATE) { onPage(SettingsPage.UPDATE) }

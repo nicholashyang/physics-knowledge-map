@@ -17,7 +17,6 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -70,8 +69,7 @@ internal fun SettingsScreen(
     update: UpdateState,
     onAutomaticUpdate: (Boolean) -> Unit,
     onCheckUpdate: () -> Unit,
-    onDownloadUpdate: () -> Unit,
-    onInstallUpdate: () -> Unit,
+    onOpenReleases: () -> Unit,
     modifier: Modifier = Modifier,
     split: PaneSplit? = null,
 ) {
@@ -124,7 +122,7 @@ internal fun SettingsScreen(
                             transfer, totalNodes, onImportJson, onExportJson, onExportMarkdown, onSyncGitHub,
                         )
                         SettingsPage.UPDATE -> UpdateSettings(
-                            update, onAutomaticUpdate, onCheckUpdate, onDownloadUpdate, onInstallUpdate,
+                            update, onAutomaticUpdate, onCheckUpdate, onOpenReleases,
                         )
                     }
                 }
@@ -177,8 +175,7 @@ private fun UpdateSettings(
     update: UpdateState,
     onAutomaticUpdate: (Boolean) -> Unit,
     onCheckUpdate: () -> Unit,
-    onDownloadUpdate: () -> Unit,
-    onInstallUpdate: () -> Unit,
+    onOpenReleases: () -> Unit,
 ) {
     val hw = LocalHardwareColors.current
     HardwareCard(modifier = Modifier.fillMaxWidth()) {
@@ -188,7 +185,7 @@ private fun UpdateSettings(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("应用自动更新", style = MaterialTheme.typography.titleMedium, color = hw.inkPrimary)
+                    Text("自动检查更新", style = MaterialTheme.typography.titleMedium, color = hw.inkPrimary)
                     Text("当前版本 · v${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.labelSmall, color = hw.inkMuted)
                 }
                 Switch(
@@ -198,23 +195,18 @@ private fun UpdateSettings(
                 )
             }
             Text(
-                if (update.automatic) "约每 12 小时检查一次正式版，在非计费网络自动下载，安装前由你确认。"
-                else "自动检查和下载已关闭，仍可手动更新。",
+                if (update.automatic) "打开应用时检查新版，间隔至少 12 小时。请前往 GitHub 发布页手动下载并覆盖安装。"
+                else "仅在点按「检查更新」时查询版本。请前往 GitHub 发布页手动下载并覆盖安装。",
                 style = MaterialTheme.typography.bodySmall, color = hw.inkMuted,
             )
-            update.percent?.let {
-                LinearProgressIndicator(progress = { it / 100f }, modifier = Modifier.fillMaxWidth(), color = hw.signalRed)
-            }
             Text(update.message, style = MaterialTheme.typography.bodyMedium, color = hw.inkPrimary)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onCheckUpdate, enabled = !update.busy) { Text("检查更新") }
-                if (update.available != null && !update.busy) {
-                    Button(
-                        onClick = if (update.ready) onInstallUpdate else onDownloadUpdate,
-                        colors = ButtonDefaults.buttonColors(containerColor = hw.signalRed, contentColor = Color.White),
-                    ) {
-                        Text(if (update.ready) "继续安装" else "立即下载")
-                    }
+                Button(
+                    onClick = onOpenReleases,
+                    colors = ButtonDefaults.buttonColors(containerColor = hw.signalRed, contentColor = Color.White),
+                ) {
+                    Text("查看发布页")
                 }
             }
         }

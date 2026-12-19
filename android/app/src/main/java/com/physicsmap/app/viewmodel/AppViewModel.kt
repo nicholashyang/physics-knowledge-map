@@ -60,8 +60,8 @@ class AppViewModel(application: Application, private val savedState: SavedStateH
         if (enabled) checkUpdate()
     }
 
-    fun checkUpdate(download: Boolean = false) {
-        viewModelScope.launch { updates.refresh(manual = true, download = download) }
+    fun checkUpdate() {
+        viewModelScope.launch { updates.refresh(manual = true) }
     }
 
     val graph: StateFlow<KnowledgeGraph> = repository.graph

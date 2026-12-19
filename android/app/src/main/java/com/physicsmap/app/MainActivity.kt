@@ -3,7 +3,6 @@ package com.physicsmap.app
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
@@ -77,6 +76,7 @@ import com.physicsmap.app.ui.screens.SettingsScreen
 import com.physicsmap.app.ui.theme.LocalHardwareColors
 import com.physicsmap.app.ui.theme.PhysicsKnowledgeMapTheme
 import com.physicsmap.app.update.PhysicsMapApplication
+import com.physicsmap.app.update.RELEASES_URL
 import com.physicsmap.app.viewmodel.AppViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -87,10 +87,6 @@ class MainActivity : ComponentActivity() {
 
     private val vm: AppViewModel by viewModels()
     private val updates get() = (application as PhysicsMapApplication).updates
-    private val installPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        if (packageManager.canRequestPackageInstalls()) installUpdate()
-        else Toast.makeText(this, "未获得安装权限，可稍后从设置重试", Toast.LENGTH_LONG).show()
-    }
 
     private val createBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
         it?.let(vm::exportBackup)
@@ -101,29 +97,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        updates.schedule()
         lifecycleScope.launch { updates.refresh() }
     }
 
-    private fun installUpdate() {
-        lifecycleScope.launch {
-            try {
-                if (!packageManager.canRequestPackageInstalls()) {
-                    installPermission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
-                    return@launch
-                }
-                val file = updates.installerFile() ?: run {
-                    Toast.makeText(this@MainActivity, "请从设置重新下载更新", Toast.LENGTH_LONG).show()
-                    return@launch
-                }
-                val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", file)
-                startActivity(Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(uri, "application/vnd.android.package-archive")
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                })
-            } catch (_: RuntimeException) {
-                Toast.makeText(this@MainActivity, "无法打开系统安装页面，请检查安装权限", Toast.LENGTH_LONG).show()
-            }
+    private fun openReleases() {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES_URL)))
+        } catch (_: android.content.ActivityNotFoundException) {
+            Toast.makeText(this, "未找到可打开发布页的浏览器", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -136,7 +117,7 @@ class MainActivity : ComponentActivity() {
             PhysicsKnowledgeMapTheme(themeMode = themeMode) {
                 PhysicsMapApp(
                     vm = vm,
-                    onInstallUpdate = ::installUpdate,
+                    onOpenReleases = ::openReleases,
                     onExportJson = { createBackup.launch("physics_calibration_backup.json") },
                     onImportJson = { openBackup.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
                     onExportMarkdown = { shareExport("99_Calibration_Log.md", "text/markdown") { vm.repository.exportCalibrationLogMarkdown() } },
@@ -177,7 +158,7 @@ private enum class BottomTab(val route: String, val label: String, val icon: Ima
 @Composable
 private fun PhysicsMapApp(
     vm: AppViewModel,
-    onInstallUpdate: () -> Unit,
+    onOpenReleases: () -> Unit,
     onExportJson: () -> Unit,
     onImportJson: () -> Unit,
     onExportMarkdown: () -> Unit,
@@ -212,16 +193,16 @@ private fun PhysicsMapApp(
 
     val useBothSides = currentRoute == "settings" || (currentRoute == "map" && mapFilter.isListMode)
     AdaptiveWindow(useBothSides) { split ->
-        if (currentRoute == "dashboard" && update.automatic && update.ready && !update.busy &&
+        if (currentRoute == "dashboard" && update.automatic && update.available != null && !update.busy &&
             update.available != deferredVersion
         ) {
             ConfirmationDialog(
-                title = "新版 ${update.available} 已就绪",
-                message = "安装包已通过校验。安装会关闭当前应用，稍后也可以从设置中继续。",
-                confirm = "继续安装",
+                title = "发现新版本 v${update.available}",
+                message = "前往 GitHub 发布页查看更新说明，按需下载并覆盖安装。请保留原应用和学习记录。",
+                confirm = "查看发布页",
                 onConfirm = {
                     deferredVersion = update.available
-                    onInstallUpdate()
+                    onOpenReleases()
                 },
                 dismiss = "稍后",
                 onDismiss = { deferredVersion = update.available },
@@ -333,9 +314,8 @@ private fun PhysicsMapApp(
                     split = split,
                     update = update,
                     onAutomaticUpdate = vm::setAutomaticUpdate,
-                    onCheckUpdate = { vm.checkUpdate() },
-                    onDownloadUpdate = { vm.checkUpdate(download = true) },
-                    onInstallUpdate = onInstallUpdate,
+                    onCheckUpdate = vm::checkUpdate,
+                    onOpenReleases = onOpenReleases,
                     themeMode = themeMode,
                     provider = provider,
                     onChooseProtocol = vm.providers::chooseProtocol,

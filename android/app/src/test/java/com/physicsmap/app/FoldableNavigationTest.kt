@@ -355,6 +355,12 @@ class FoldableNavigationTest {
         click("数据与同步")
         click("应用更新")
         assertTrue(hasText("检查更新"))
+        assertFalse(hasText("立即下载"))
+        click("查看发布页")
+        val page = shadowOf(controller.get()).nextStartedActivity
+        assertEquals(Intent.ACTION_VIEW, page.action)
+        assertEquals("https://github.com/nicholashyang/physics-knowledge-map/releases/latest", page.dataString)
+        assertNull(page.type)
         resize(320, 568)
         back()
         RuntimeEnvironment.setFontScale(1.5f)

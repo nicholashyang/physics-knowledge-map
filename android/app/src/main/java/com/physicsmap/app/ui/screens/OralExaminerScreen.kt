@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,6 +40,8 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -51,6 +55,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +65,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
@@ -94,7 +100,7 @@ fun OralExaminerScreen(
     errorBanner: String?,
     onBack: () -> Unit,
     onTierChange: (OralExamTier) -> Unit,
-    onSendMessage: (String, Uri?) -> Unit,
+    onSendMessage: (String, Uri?) -> Boolean,
     onStopStreaming: () -> Unit,
     onApplyGrading: (Long, GradingProposal) -> Unit,
     onClearHistory: () -> Unit,
@@ -102,10 +108,20 @@ fun OralExaminerScreen(
 ) {
     val hw = LocalHardwareColors.current
     val context = LocalContext.current
-    var inputText by remember { mutableStateOf("") }
-    var attachedImageUri by remember { mutableStateOf<Uri?>(null) }
-    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var inputText by rememberSaveable(node.id) { mutableStateOf("") }
+    var attachedImageUri by rememberSaveable(node.id) { mutableStateOf<Uri?>(null) }
+    var pendingCameraUri by rememberSaveable(node.id) { mutableStateOf<Uri?>(null) }
     val listState = rememberLazyListState()
+    var confirmClear by remember(node.id) { mutableStateOf(false) }
+    if (confirmClear) AlertDialog(
+        onDismissRequest = { confirmClear = false },
+        title = { Text("清空 ${node.id} 的口试记录？") },
+        text = { Text("将停止当前回答，并删除这个节点的对话和已保存的照片。学习进度会保留。") },
+        confirmButton = {
+            TextButton(onClick = { confirmClear = false; onClearHistory() }) { Text("清空") }
+        },
+        dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("取消") } },
+    )
 
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
@@ -142,7 +158,9 @@ fun OralExaminerScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(hw.chassisBackground),
+            .background(hw.chassisBackground)
+            .navigationBarsPadding()
+            .imePadding(),
     ) {
         // Top Recessed Pitch-Black OLED 3-Tier Signal Rail
         OledBay(
@@ -162,6 +180,7 @@ fun OralExaminerScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -191,6 +210,8 @@ fun OralExaminerScreen(
                                 LedDot(active = true, size = 5.dp, activeColor = OledSignalRed)
                                 Text(
                                     text = activeModelName,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontSize = 10.sp,
                                     color = OledTextPrimary,
@@ -198,7 +219,7 @@ fun OralExaminerScreen(
                             }
                         }
                     }
-                    IconButton(onClick = onClearHistory, modifier = Modifier.size(28.dp)) {
+                    IconButton(onClick = { confirmClear = true }, enabled = messages.isNotEmpty() || isStreaming, modifier = Modifier.size(28.dp)) {
                         Icon(
                             Icons.Rounded.DeleteOutline,
                             contentDescription = "清空对话",
@@ -220,7 +241,7 @@ fun OralExaminerScreen(
                         Row(
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .clickable { onTierChange(tier) }
+                                .clickable(enabled = !isStreaming) { onTierChange(tier) }
                                 .padding(horizontal = 6.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -326,7 +347,7 @@ fun OralExaminerScreen(
             items(messages, key = { it.id }) { msg ->
                 val isUser = msg.role == "user"
                 val proposal = remember(msg.gradingJson) {
-                    msg.gradingJson?.let { GradingProposalParser.extract("```grading_json\n$it\n```") }
+                    msg.gradingJson?.let { GradingProposalParser.parse(it) }
                 }
                 val displayText = remember(msg.content) {
                     GradingProposalParser.stripGradingBlock(msg.content)
@@ -411,9 +432,10 @@ fun OralExaminerScreen(
                                     color = hw.signalRed,
                                 )
                             }
-                            val clean = GradingProposalParser.stripGradingBlock(streamingText)
+                            // Render formulas once the reply is complete instead of reloading a WebView per token.
+                            val clean = streamingText.substringBefore("```grading_json")
                             if (clean.isNotBlank()) {
-                                LatexMathView(content = clean, textSizeSp = 14)
+                                Text(clean, color = hw.inkPrimary, style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                     }
@@ -546,11 +568,10 @@ fun OralExaminerScreen(
                             if (isStreaming) {
                                 onStopStreaming()
                             } else if (inputText.isNotBlank() || attachedImageUri != null) {
-                                val text = inputText.trim()
-                                val img = attachedImageUri
-                                inputText = ""
-                                attachedImageUri = null
-                                onSendMessage(text, img)
+                                if (onSendMessage(inputText.trim(), attachedImageUri)) {
+                                    inputText = ""
+                                    attachedImageUri = null
+                                }
                             }
                         },
                     contentAlignment = Alignment.Center,

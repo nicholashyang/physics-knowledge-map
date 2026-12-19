@@ -19,7 +19,14 @@ object ImageEncoder {
     ): String? = withContext(Dispatchers.IO) {
         runCatching {
             val resolver = context.contentResolver
-            val original = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+            if (options.outWidth <= 0 || options.outHeight <= 0) return@withContext null
+            options.inJustDecodeBounds = false
+            options.inSampleSize = 1
+            val edge = max(options.outWidth, options.outHeight)
+            while (edge / options.inSampleSize >= 2 * maxDimension) options.inSampleSize *= 2
+            val original = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
                 ?: return@withContext null
 
             val longest = max(original.width, original.height)
@@ -35,8 +42,11 @@ object ImageEncoder {
             }
 
             val output = ByteArrayOutputStream()
-            bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)
-            bitmap.recycle()
+            try {
+                check(bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output))
+            } finally {
+                bitmap.recycle()
+            }
             Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
         }.getOrNull()
     }

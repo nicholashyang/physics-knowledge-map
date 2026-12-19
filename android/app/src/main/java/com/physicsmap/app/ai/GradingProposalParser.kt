@@ -7,12 +7,12 @@ import kotlinx.serialization.json.Json
 
 object GradingProposalParser {
 
-    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    private val json = Json { ignoreUnknownKeys = true }
     private val fencedRegex = Regex("```grading_json\\s*(\\{[\\s\\S]*?\\})\\s*```", RegexOption.IGNORE_CASE)
 
     @Serializable
     private data class RawGradingPayload(
-        val proposedLevel: String = "L1",
+        val proposedLevel: String,
         val isBlockingGap: Boolean = false,
         val isFalseKnown: Boolean = false,
         val falseKnownNote: String = "",
@@ -23,6 +23,10 @@ object GradingProposalParser {
     fun extract(text: String): GradingProposal? {
         val match = fencedRegex.find(text) ?: return null
         val payloadJson = match.groupValues.getOrNull(1) ?: return null
+        return parse(payloadJson)
+    }
+
+    fun parse(payloadJson: String): GradingProposal? {
         return runCatching {
             val raw = json.decodeFromString<RawGradingPayload>(payloadJson)
             val level = MasteryLevel.fromCode(raw.proposedLevel)

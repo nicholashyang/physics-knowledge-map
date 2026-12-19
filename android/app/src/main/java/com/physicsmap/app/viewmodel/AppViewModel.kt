@@ -10,22 +10,24 @@ import com.physicsmap.app.ai.ChatTurn
 import com.physicsmap.app.ai.GradingProposalParser
 import com.physicsmap.app.ai.ImageEncoder
 import com.physicsmap.app.ai.OralExamPromptBuilder
+import com.physicsmap.app.ai.ProviderConfig
 import com.physicsmap.app.data.local.AppDatabase
 import com.physicsmap.app.data.local.EncryptedKeyStoreRepository
 import com.physicsmap.app.data.local.ExamMessageEntity
-import com.physicsmap.app.data.model.AiProviderProfile
-import com.physicsmap.app.data.model.AiProviderProtocol
-import com.physicsmap.app.data.model.ConnectionTestResult
 import com.physicsmap.app.data.model.DashboardMetrics
 import com.physicsmap.app.data.model.GradingProposal
 import com.physicsmap.app.data.model.KnowledgeGraph
 import com.physicsmap.app.data.model.MasteryLevel
 import com.physicsmap.app.data.model.NodeProgress
-import com.physicsmap.app.data.model.OralExamTier
+import com.physicsmap.app.data.model.CalibrationBackup
 import com.physicsmap.app.data.model.ThemeMode
+import com.physicsmap.app.data.repository.BackupProblem
 import com.physicsmap.app.data.repository.KnowledgeRepository
 import com.physicsmap.app.ui.screens.MapFilterState
-import kotlinx.coroutines.Job
+import com.physicsmap.app.update.PhysicsMapApplication
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -33,13 +35,33 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+data class DataTransferState(
+    val busy: Boolean = false,
+    val message: String? = null,
+    val preview: String? = null,
+    val failed: Boolean = false,
+)
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private val db = AppDatabase.getInstance(application)
-    val keyStore = EncryptedKeyStoreRepository(application)
-    val repository = KnowledgeRepository(application, db.nodeProgressDao(), db.examMessageDao())
+    private val keyStore = EncryptedKeyStoreRepository(application)
+    val repository = KnowledgeRepository(application, db)
     private val aiClient = AiStreamClient()
+    private val updates = getApplication<PhysicsMapApplication>().updates
+    val updateState = updates.state
+
+    fun setAutomaticUpdate(enabled: Boolean) {
+        updates.setAutomatic(enabled)
+        if (enabled) checkUpdate()
+    }
+
+    fun checkUpdate(download: Boolean = false) {
+        viewModelScope.launch { updates.refresh(manual = true, download = download) }
+    }
 
     val graph: StateFlow<KnowledgeGraph> = repository.graph
     val progressMap: StateFlow<Map<String, NodeProgress>> = repository.progressMap.stateIn(
@@ -62,46 +84,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val _mapFilter = MutableStateFlow(MapFilterState())
     val mapFilter: StateFlow<MapFilterState> = _mapFilter.asStateFlow()
 
-    private val _activeExamTier = MutableStateFlow(OralExamTier.L1_CONCEPT)
-    val activeExamTier: StateFlow<OralExamTier> = _activeExamTier.asStateFlow()
+    val providers = ProviderSettings(keyStore, viewModelScope, aiClient::testConnection)
+    private val sessions = mutableMapOf<String, ExamSession>()
+    internal fun exam(nodeId: String) = sessions.getOrPut(nodeId) { ExamSession(viewModelScope) }
 
-    private val _profiles = MutableStateFlow(keyStore.getProfiles())
-    val profiles: StateFlow<List<AiProviderProfile>> = _profiles.asStateFlow()
-
-    private val _activeProfileId = MutableStateFlow(keyStore.getActiveProfileId())
-    val activeProfileId: StateFlow<String> = _activeProfileId.asStateFlow()
-
-    private val _activeApiKey = MutableStateFlow(keyStore.getApiKey(_activeProfileId.value))
-    val activeApiKey: StateFlow<String> = _activeApiKey.asStateFlow()
-
-    private val _streamingText = MutableStateFlow("")
-    val streamingText: StateFlow<String> = _streamingText.asStateFlow()
-
-    private val _isStreaming = MutableStateFlow(false)
-    val isStreaming: StateFlow<Boolean> = _isStreaming.asStateFlow()
-
-    private val _examError = MutableStateFlow<String?>(null)
-    val examError: StateFlow<String?> = _examError.asStateFlow()
-
-    private val _testResult = MutableStateFlow<ConnectionTestResult?>(null)
-    val testResult: StateFlow<ConnectionTestResult?> = _testResult.asStateFlow()
-
-    private val _isTesting = MutableStateFlow(false)
-    val isTesting: StateFlow<Boolean> = _isTesting.asStateFlow()
-
-    private val _syncStatus = MutableStateFlow<String?>(null)
-    val syncStatus: StateFlow<String?> = _syncStatus.asStateFlow()
-
-    private var streamJob: Job? = null
+    private val transfer = MutableStateFlow(DataTransferState())
+    val dataTransfer = transfer.asStateFlow()
+    private var pending: CalibrationBackup? = null
 
     init {
         viewModelScope.launch {
             repository.loadInitialGraph()
         }
     }
-
-    fun activeProfile(): AiProviderProfile =
-        _profiles.value.firstOrNull { it.id == _activeProfileId.value } ?: _profiles.value.first()
 
     fun observeExamMessages(nodeId: String): Flow<List<ExamMessageEntity>> =
         repository.observeExamMessages(nodeId)
@@ -117,10 +112,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateMapFilter(filter: MapFilterState) {
         _mapFilter.value = filter
-    }
-
-    fun setExamTier(tier: OralExamTier) {
-        _activeExamTier.value = tier
     }
 
     fun setMastery(nodeId: String, level: MasteryLevel) {
@@ -141,157 +132,99 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun selectProfile(id: String) {
-        keyStore.setActiveProfileId(id)
-        _activeProfileId.value = id
-        _activeApiKey.value = keyStore.getApiKey(id)
-        _testResult.value = null
-    }
-
-    fun createProfile(protocol: AiProviderProtocol) {
-        val next = EncryptedKeyStoreRepository.newProfile(protocol)
-        val updated = _profiles.value + next
-        keyStore.saveProfiles(updated)
-        _profiles.value = updated
-        selectProfile(next.id)
-    }
-
-    fun deleteProfile(id: String) {
-        if (_profiles.value.size <= 1) return
-        val updated = _profiles.value.filterNot { it.id == id }
-        keyStore.deleteProfileKey(id)
-        keyStore.saveProfiles(updated)
-        _profiles.value = updated
-        selectProfile(updated.first().id)
-    }
-
-    fun updateProfile(profile: AiProviderProfile, apiKey: String) {
-        val updated = _profiles.value.map { if (it.id == profile.id) profile else it }
-        keyStore.saveProfiles(updated)
-        keyStore.setApiKey(profile.id, apiKey)
-        _profiles.value = updated
-        if (profile.id == _activeProfileId.value) {
-            _activeApiKey.value = apiKey.trim()
-        }
-    }
-
-    fun testConnection() {
-        val profile = activeProfile()
-        val key = _activeApiKey.value
-        viewModelScope.launch {
-            _isTesting.value = true
-            _testResult.value = aiClient.testConnection(profile, key)
-            _isTesting.value = false
-        }
-    }
-
-    fun sendOralExamMessage(nodeId: String, userText: String, imageUri: Uri?) {
-        val node = repository.getNode(nodeId) ?: return
+    fun sendOralExamMessage(nodeId: String, userText: String, imageUri: Uri?): Boolean {
+        val node = repository.getNode(nodeId) ?: return false
         val currentLevel = progressMap.value[nodeId]?.mastery ?: MasteryLevel.UNTESTED
-        val tier = _activeExamTier.value
-        val profile = activeProfile()
-        val key = _activeApiKey.value
-
-        _examError.value = null
-        streamJob?.cancel()
-        streamJob = viewModelScope.launch {
+        val session = exam(nodeId)
+        val tier = session.state.value.tier
+        val provider = providers.current
+        val profile = provider.active
+        val problem = if (provider.legacyKey) "请先在设置中确认旧密钥的归属或重新输入密钥"
+            else ProviderConfig.problem(profile, provider.key)
+        val text = userText.ifBlank { "请审阅我的手写推导照片。" }
+        val events = flow {
+            val encoded = imageUri?.let { ImageEncoder.encodeUriToBase64Jpeg(getApplication(), it) }
+            if (imageUri != null && encoded == null) {
+                emit(AiStreamEvent.Error("无法读取照片，请重新选择。消息尚未发送"))
+                return@flow
+            }
+            val history = repository.recentMessages(nodeId).map { ChatTurn(it.role, it.content) } +
+                ChatTurn("user", text, encoded)
+            repository.saveExamMessage(
+                ExamMessageEntity(nodeId = nodeId, role = "user", content = text, tierCode = tier.code),
+                image = encoded,
+            )
+            val prompt = OralExamPromptBuilder.buildSystemPrompt(node, currentLevel, tier)
+            emitAll(aiClient.streamOralExam(profile, provider.key, prompt, history))
+        }
+        return session.start(profile.model, problem, events) { answer ->
+            val proposal = GradingProposalParser.extract(answer)
             repository.saveExamMessage(
                 ExamMessageEntity(
-                    nodeId = nodeId,
-                    role = "user",
-                    content = userText.ifBlank { "请审阅我的手写推导照片。" },
-                    imageUri = imageUri?.toString(),
-                    tierCode = tier.code,
+                    nodeId = nodeId, role = "assistant", content = answer, tierCode = tier.code,
+                    gradingJson = proposal?.let { Json.encodeToString(it) },
                 )
             )
+        }
+    }
 
-            val encodedImg = imageUri?.let { ImageEncoder.encodeUriToBase64Jpeg(getApplication(), it) }
-            val systemPrompt = OralExamPromptBuilder.buildSystemPrompt(node, currentLevel, tier)
+    fun applyGradingProposal(messageId: Long, nodeId: String, proposal: GradingProposal) {
+        viewModelScope.launch { repository.applyGrading(messageId, nodeId, proposal) }
+    }
 
-            val priorMessages = repository.getExamMessages(nodeId).takeLast(12)
-            val historyTurns = priorMessages.dropLast(1).map {
-                ChatTurn(role = it.role, text = it.content)
-            } + ChatTurn(
-                role = "user",
-                text = userText.ifBlank { "请审阅我的手写推导照片。" },
-                imageBase64Jpeg = encodedImg,
-            )
+    fun clearExamHistory(nodeId: String) {
+        exam(nodeId).clear { repository.clearExamHistory(nodeId) }
+    }
 
-            _isStreaming.value = true
-            _streamingText.value = ""
-            val acc = StringBuilder()
-
-            aiClient.streamOralExam(profile, key, systemPrompt, historyTurns).collect { evt ->
-                when (evt) {
-                    is AiStreamEvent.Delta -> {
-                        acc.append(evt.text)
-                        _streamingText.value = acc.toString()
-                    }
-
-                    is AiStreamEvent.Error -> {
-                        _examError.value = evt.message
-                        _isStreaming.value = false
-                    }
-
-                    is AiStreamEvent.Completed -> {
-                        val full = acc.toString()
-                        val proposal = GradingProposalParser.extract(full)
-                        val gradingJson = proposal?.let {
-                            """{"proposedLevel":"${it.proposedLevel.name}","isBlockingGap":${it.isBlockingGap},"isFalseKnown":${it.isFalseKnown},"falseKnownNote":"${it.falseKnownNote.replace("\"", "\\\"")}","blockingGapNote":"${it.blockingGapNote.replace("\"", "\\\"")}","summary":"${it.summary.replace("\"", "\\\"")}"}"""
-                        }
-                        if (full.isNotBlank()) {
-                            repository.saveExamMessage(
-                                ExamMessageEntity(
-                                    nodeId = nodeId,
-                                    role = "assistant",
-                                    content = full,
-                                    tierCode = tier.code,
-                                    gradingJson = gradingJson,
-                                )
-                            )
-                        }
-                        _streamingText.value = ""
-                        _isStreaming.value = false
-                    }
-                }
+    private fun transferData(label: String, failure: String, action: suspend () -> DataTransferState) {
+        if (transfer.value.busy || pending != null) return
+        transfer.value = DataTransferState(busy = true, message = label)
+        viewModelScope.launch {
+            transfer.value = try {
+                action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                DataTransferState(message = (e as? BackupProblem)?.message ?: failure, failed = true)
             }
         }
     }
 
-    fun stopStreaming() {
-        streamJob?.cancel()
-        _isStreaming.value = false
+    fun exportBackup(uri: Uri) = transferData("正在备份…", "未能保存备份，请检查文件位置和剩余空间") {
+        val missing = repository.backups.write(uri)
+        DataTransferState(message = if (missing == 0) "备份已保存" else "备份已保存，$missing 张旧照片无法读取，已跳过")
     }
 
-    fun applyGradingProposal(messageId: Long, nodeId: String, proposal: GradingProposal) {
-        viewModelScope.launch {
-            repository.updateNodeMastery(
-                nodeId = nodeId,
-                mastery = proposal.proposedLevel,
-                isBlockingGap = proposal.isBlockingGap,
-                isFalseKnown = proposal.isFalseKnown,
-                falseKnownNote = proposal.falseKnownNote.ifBlank { null },
-                blockingGapNote = proposal.blockingGapNote.ifBlank { null },
-                summary = proposal.summary.ifBlank { null },
-            )
-            repository.markGradingApplied(messageId)
+    fun previewBackup(uri: Uri) = transferData("正在检查备份…", "备份无法读取或格式不正确，未写入任何数据") {
+        val backup = repository.backups.read(uri)
+        val omitted = backup.messages.count { it.imageMissing }
+        pending = backup
+        DataTransferState(preview = buildString {
+            append("此备份包含 ${backup.nodes.size} 条进度、${backup.messages.size} 条口试记录")
+            append("和 ${backup.messages.count { it.imageBase64Jpeg != null }} 张照片。")
+            if (omitted > 0) append("另有 $omitted 张旧照片在备份时不可用。")
+            append("\n\n同一节点的进度将被覆盖，口试记录会合并去重。其他节点的进度和服务设置会保留。")
+        })
+    }
+
+    fun decideRestore(confirm: Boolean) {
+        val backup = pending ?: return
+        pending = null
+        transfer.value = DataTransferState()
+        if (!confirm) return
+        transferData("正在恢复…", "恢复失败，原有数据已保留") {
+            val added = repository.backups.restore(backup)
+            DataTransferState(message = "恢复完成，更新 ${backup.nodes.size} 条进度，新增 $added 条口试记录")
         }
     }
 
-    fun clearExamHistory(nodeId: String) {
-        viewModelScope.launch {
-            repository.clearExamHistory(nodeId)
-        }
-    }
-
-    fun syncFromGitHub() {
-        viewModelScope.launch {
-            _syncStatus.value = "正在从 GitHub 同步..."
-            val res = repository.syncFromGitHub()
-            _syncStatus.value = res.fold(
-                onSuccess = { count -> "同步成功：$count 节点" },
-                onFailure = { err -> "同步失败：${err.message}" },
-            )
-        }
+    fun syncFromGitHub() = transferData("正在从 GitHub 同步图谱…", "同步失败，已保留本地图谱") {
+        repository.syncFromGitHub().fold(
+            onSuccess = { DataTransferState(message = "同步成功，共 $it 个节点") },
+            onFailure = { err ->
+                val reason = err.message?.takeIf { it.startsWith("图谱") || it.startsWith("远端图谱") }
+                DataTransferState(message = reason ?: "同步失败，请检查网络或远端文件。已保留本地图谱", failed = true)
+            },
+        )
     }
 }

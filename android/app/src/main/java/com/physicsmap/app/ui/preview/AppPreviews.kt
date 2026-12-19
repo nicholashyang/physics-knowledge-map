@@ -2,7 +2,8 @@ package com.physicsmap.app.ui.preview
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
-import com.physicsmap.app.data.local.EncryptedKeyStoreRepository
+import com.physicsmap.app.ai.ProviderConfig
+import com.physicsmap.app.viewmodel.ProviderState
 import com.physicsmap.app.data.local.ExamMessageEntity
 import com.physicsmap.app.data.model.ConceptualBridge
 import com.physicsmap.app.data.model.ConnectionTestResult
@@ -192,7 +193,7 @@ fun OralExaminerPreview() {
             errorBanner = null,
             onBack = {},
             onTierChange = {},
-            onSendMessage = { _, _ -> },
+            onSendMessage = { _, _ -> true },
             onStopStreaming = {},
             onApplyGrading = { _, _ -> },
             onClearHistory = {},
@@ -203,23 +204,29 @@ fun OralExaminerPreview() {
 @Preview(name = "5. Settings (BYOK & Sync)", widthDp = 390, heightDp = 884, showBackground = true)
 @Composable
 fun SettingsPreview() {
-    val profiles = EncryptedKeyStoreRepository.defaultProfiles()
+    val profiles = ProviderConfig.defaults()
     PhysicsKnowledgeMapTheme(ThemeMode.LIGHT_CHASSIS) {
         SettingsScreen(
+            update = com.physicsmap.app.update.UpdateState(automatic = true),
+            onAutomaticUpdate = {},
+            onCheckUpdate = {},
+            onDownloadUpdate = {},
+            onInstallUpdate = {},
             themeMode = ThemeMode.LIGHT_CHASSIS,
-            profiles = profiles,
-            activeProfileId = profiles.first().id,
-            activeApiKey = "sk-demo-key",
-            isHardwareEncrypted = true,
-            testResult = ConnectionTestResult(true, 184L, "OK · 184ms"),
-            isTesting = false,
-            syncStatus = null,
+            provider = ProviderState(profiles, profiles.first(), "demo", encrypted = true,
+                result = ConnectionTestResult(true, 184L, "已收到模型回复 · 184 ms")),
+            onChooseProtocol = {},
+            onChangeKey = { _, _ -> },
+            onConfirmLegacy = {},
+            transfer = com.physicsmap.app.viewmodel.DataTransferState(),
+            onImportJson = {},
+            onDecideRestore = {},
             totalNodes = 340,
             onThemeChange = {},
             onSelectProfile = {},
             onCreateProfile = {},
             onDeleteProfile = {},
-            onUpdateProfile = { _, _ -> },
+            onUpdateProfile = {},
             onTestConnection = {},
             onExportJson = {},
             onExportMarkdown = {},

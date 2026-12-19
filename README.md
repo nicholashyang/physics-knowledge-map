@@ -6,6 +6,27 @@
 
 > 核心入口：[总览图谱 (00_Physics_Master_Map.md)](00_Physics_Master_Map.md) · [校准日志 (99_Calibration_Log.md)](99_Calibration_Log.md)
 
+## Android 服务设置与数据迁移
+
+在「设置 → OpenAI」填写个人 API Key，选择账号可用的模型和接口，点击「测试连接」。新安装默认使用 [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna)。官方地址固定为 `https://api.openai.com/v1`，应用会按选项添加 `/chat/completions` 或 `/responses`。测试会发送一条可能计费的短消息，只有收到有效文本才显示成功。口试时会发送所选知识点的提示、最近 11 条文字记录以及本次消息和附件。
+
+- 第三方网关和 DeepSeek 使用「兼容」，请按服务商说明填写基础地址和模型名。仅本机无密钥服务可用 HTTP。改变服务地址会清除原密钥绑定。
+- 升级后，旧密钥先隔离。核对显示的服务地址后再确认复用，或直接输入新密钥。若曾在旧版切换服务商后误发密钥，建议到对应服务商撤销旧密钥后换新。Android Keystore 不可用时，新的设置和密钥只保留到本次会话结束。
+- 在「设置 → 数据与同步」保存或恢复 JSON 备份。0.1.2 起备份含进度、口试记录、评定和可读取的照片。旧版文件仅含进度，无法读取的旧照片会单独提示。备份上限 24 MB，文件未加密，不含服务配置和密钥。恢复前会预览数量，确认后覆盖同一节点的进度、合并并去重口试记录。
+- 「同步图谱」只更新知识内容。应用会检查节点、判据和依赖关系，保留较新的有效版本。发布知识内容时请运行 `perl scripts/build_knowledge_graph.pl` 并一并提交生成的 `android/app/src/main/assets/knowledge_graph.json`。
+
+## Android 应用更新
+
+从 `0.1.1` 起，应用在启动时和后台检查本仓库的 [GitHub Releases](https://github.com/nicholashyang/physics-knowledge-map/releases)。自动更新默认开启，成功检查后约 12 小时内复用结果。系统可能推迟后台任务。应用只在非计费网络自动下载，下载完成后在总览页提示安装。首次安装更新时，Android 可能要求允许此应用安装其他版本。可以在「设置 → 应用自动更新」关闭自动检查，或手动检查、下载和安装。手动下载可能消耗移动流量。
+
+旧版 `0.1.0` 需要先手动覆盖安装一次。若系统提示签名不一致，请保留原应用，使用同一签名的安装包。0.1.0 和 0.1.1 的校准备份不含口试记录，卸载可能导致历史丢失。
+
+### 发布可升级的安装包
+
+1. 在 [构建配置](android/app/build.gradle.kts) 同时递增 `versionCode` 和三段式 `versionName`。在仓库根目录运行 `(cd android && ./gradlew testDebugUnitTest lintDebug assembleRelease)`。
+2. 在本地设置 `ANDROID_HOME`、`PKM_KEYSTORE` 和 `PKM_KEY_ALIAS`，指向 Android SDK、固定的签名文件及其别名。运行 [本地打包脚本](scripts/package_android_release.sh)，按提示输入密码。脚本默认使用 Build Tools 35.0.0，可用 `ANDROID_BUILD_TOOLS` 指定其他版本。脚本会将签名包及校验文件另存到 `android/dist/`。请保管好签名文件，不要提交到仓库。
+3. 核对签名证书与已安装版本一致。以版本 `0.1.2` 为例，在本仓库用标签 `v0.1.2` 发布正式版本，上传 `android/dist/physics-knowledge-map-v0.1.2.apk`，标记为最新版本。应用检查附件名、大小、GitHub 提供的 SHA-256、包名、版本号和签名。草稿、预发布版及临时调试包不会触发更新。
+
 ---
 
 ## 核心设计原则

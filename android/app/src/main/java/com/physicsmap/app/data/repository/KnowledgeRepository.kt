@@ -1,11 +1,13 @@
 package com.physicsmap.app.data.repository
 
 import android.content.Context
-import com.physicsmap.app.data.local.ExamMessageDao
+import androidx.room.withTransaction
+import com.physicsmap.app.data.local.AppDatabase
 import com.physicsmap.app.data.local.ExamMessageEntity
-import com.physicsmap.app.data.local.NodeProgressDao
 import com.physicsmap.app.data.local.NodeProgressEntity
+import com.physicsmap.app.data.model.BackupExamMessage
 import com.physicsmap.app.data.model.CalibrationBackup
+import com.physicsmap.app.data.model.GradingProposal
 import com.physicsmap.app.data.model.CalibrationBackupNode
 import com.physicsmap.app.data.model.DashboardMetrics
 import com.physicsmap.app.data.model.DomainStats
@@ -13,7 +15,10 @@ import com.physicsmap.app.data.model.KnowledgeGraph
 import com.physicsmap.app.data.model.MasteryLevel
 import com.physicsmap.app.data.model.NodeProgress
 import com.physicsmap.app.data.model.PhysicsNode
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -40,28 +45,34 @@ object GraphParser {
 
     fun parse(rawJson: String): KnowledgeGraph = json.decodeFromString<KnowledgeGraph>(rawJson)
 
-    fun formatBackupJson(graphVersion: String, progressMap: Map<String, NodeProgress>, nowMs: Long = System.currentTimeMillis()): String {
-        val backup = CalibrationBackup(
-            schemaVersion = 1,
-            graphVersion = graphVersion,
-            exportedAtEpochMs = nowMs,
-            nodes = progressMap.values
-                .sortedBy { it.nodeId }
-                .map {
-                    CalibrationBackupNode(
-                        nodeId = it.nodeId,
-                        mastery = it.mastery,
-                        isBlockingGap = it.isBlockingGap,
-                        isFalseKnown = it.isFalseKnown,
-                        falseKnownNote = it.falseKnownNote,
-                        blockingGapNote = it.blockingGapNote,
-                        lastCalibratedAt = it.lastCalibratedAt,
-                        lastSummary = it.lastSummary,
-                    )
-                },
-        )
-        return json.encodeToString(backup)
-    }
+    fun backup(
+        graphVersion: String,
+        progressMap: Map<String, NodeProgress>,
+        nowMs: Long = System.currentTimeMillis(),
+        messages: List<BackupExamMessage> = emptyList(),
+    ) = CalibrationBackup(
+        schemaVersion = 2,
+        messages = messages,
+        graphVersion = graphVersion,
+        exportedAtEpochMs = nowMs,
+        nodes = progressMap.values
+            .sortedBy { it.nodeId }
+            .map {
+                CalibrationBackupNode(
+                    nodeId = it.nodeId,
+                    mastery = it.mastery,
+                    isBlockingGap = it.isBlockingGap,
+                    isFalseKnown = it.isFalseKnown,
+                    falseKnownNote = it.falseKnownNote,
+                    blockingGapNote = it.blockingGapNote,
+                    lastCalibratedAt = it.lastCalibratedAt,
+                    lastSummary = it.lastSummary,
+                )
+            },
+    )
+
+    fun formatBackupJson(graphVersion: String, progressMap: Map<String, NodeProgress>, nowMs: Long = System.currentTimeMillis()): String =
+        json.encodeToString(backup(graphVersion, progressMap, nowMs))
 
     fun parseBackupJson(rawJson: String): CalibrationBackup = json.decodeFromString<CalibrationBackup>(rawJson)
 
@@ -139,14 +150,19 @@ object GraphParser {
 
 class KnowledgeRepository(
     private val context: Context,
-    private val progressDao: NodeProgressDao,
-    private val examMessageDao: ExamMessageDao,
+    private val db: AppDatabase,
 ) {
+    private val progressDao = db.nodeProgressDao()
+    private val examMessageDao = db.examMessageDao()
+    private val images = ExamImages(context)
+    internal val backups = BackupStore(context, db, images) { graph.value }
+
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
 
+    private val graphLock = Mutex()
     private val syncedFile: File
         get() = File(context.filesDir, "knowledge_graph_synced.json")
 
@@ -164,22 +180,16 @@ class KnowledgeRepository(
     }
 
     suspend fun loadInitialGraph() = withContext(Dispatchers.IO) {
-        val loaded = runCatching {
-            if (syncedFile.exists()) {
-                GraphParser.parse(syncedFile.readText(Charsets.UTF_8))
-                    .takeIf { it.nodes.isNotEmpty() && it.domains.size == 7 }
-            } else {
-                null
-            }
-        }.getOrNull()
-
-        val finalGraph = loaded ?: run {
-            val assetText = context.assets.open("knowledge_graph.json")
-                .bufferedReader(Charsets.UTF_8)
-                .use { it.readText() }
-            GraphParser.parse(assetText)
+        graphLock.withLock {
+            val bundled = context.assets.open("knowledge_graph.json")
+                .bufferedReader(Charsets.UTF_8).use { GraphParser.parse(it.readText()) }
+            val cached = runCatching {
+                if (syncedFile.isFile && syncedFile.length() in 1..GraphFiles.MAX_SIZE) {
+                    GraphFiles.readCandidate(syncedFile.readText(Charsets.UTF_8), bundled)
+                } else null
+            }.getOrNull()
+            _graph.value = cached ?: bundled
         }
-        _graph.value = finalGraph
     }
 
     fun getNode(nodeId: String): PhysicsNode? = _graph.value.nodes.firstOrNull { it.id == nodeId }
@@ -187,14 +197,36 @@ class KnowledgeRepository(
     fun observeExamMessages(nodeId: String): Flow<List<ExamMessageEntity>> =
         examMessageDao.observeForNode(nodeId)
 
-    suspend fun getExamMessages(nodeId: String): List<ExamMessageEntity> =
-        examMessageDao.getForNode(nodeId)
+    suspend fun recentMessages(nodeId: String) = examMessageDao.getRecent(nodeId).asReversed()
 
-    suspend fun saveExamMessage(entity: ExamMessageEntity): Long = examMessageDao.insert(entity)
+    suspend fun saveExamMessage(entity: ExamMessageEntity, image: String? = null): Long = withContext(Dispatchers.IO) {
+        if (image == null) return@withContext examMessageDao.insert(entity)
+        val stored = images.save(image)
+        try {
+            examMessageDao.insert(entity.copy(imageUri = stored))
+        } catch (e: Exception) {
+            if (e !is CancellationException) images.remove(stored)
+            throw e
+        }
+    }
 
-    suspend fun markGradingApplied(messageId: Long) = examMessageDao.markGradingApplied(messageId)
+    suspend fun applyGrading(messageId: Long, nodeId: String, proposal: GradingProposal) = db.withTransaction {
+        if (examMessageDao.markGradingApplied(messageId, nodeId) == 0) return@withTransaction
+        updateNodeMastery(
+            nodeId, proposal.proposedLevel, proposal.isBlockingGap, proposal.isFalseKnown,
+            proposal.falseKnownNote.ifBlank { null }, proposal.blockingGapNote.ifBlank { null },
+            proposal.summary.ifBlank { null },
+        )
+    }
 
-    suspend fun clearExamHistory(nodeId: String) = examMessageDao.clearForNode(nodeId)
+    suspend fun clearExamHistory(nodeId: String) = withContext(Dispatchers.IO) {
+        val old = db.withTransaction {
+            val uris = examMessageDao.getForNode(nodeId).mapNotNull { it.imageUri }
+            examMessageDao.clearForNode(nodeId)
+            uris
+        }
+        old.forEach(images::remove)
+    }
 
     suspend fun updateNodeMastery(
         nodeId: String,
@@ -204,7 +236,7 @@ class KnowledgeRepository(
         falseKnownNote: String? = null,
         blockingGapNote: String? = null,
         summary: String? = null,
-    ) {
+    ) = db.withTransaction {
         val existing = progressDao.getById(nodeId)
         val updated = NodeProgressEntity(
             nodeId = nodeId,
@@ -219,7 +251,7 @@ class KnowledgeRepository(
         progressDao.upsert(updated)
     }
 
-    suspend fun toggleBlockingGap(nodeId: String, enabled: Boolean, note: String? = null) {
+    suspend fun toggleBlockingGap(nodeId: String, enabled: Boolean, note: String? = null) = db.withTransaction {
         val existing = progressDao.getById(nodeId) ?: NodeProgressEntity(nodeId = nodeId)
         progressDao.upsert(
             existing.copy(
@@ -229,7 +261,7 @@ class KnowledgeRepository(
         )
     }
 
-    suspend fun toggleFalseKnown(nodeId: String, enabled: Boolean, note: String? = null) {
+    suspend fun toggleFalseKnown(nodeId: String, enabled: Boolean, note: String? = null) = db.withTransaction {
         val existing = progressDao.getById(nodeId) ?: NodeProgressEntity(nodeId = nodeId)
         progressDao.upsert(
             existing.copy(
@@ -239,68 +271,36 @@ class KnowledgeRepository(
         )
     }
 
-    suspend fun exportBackupJson(): String = withContext(Dispatchers.IO) {
-        val map = progressDao.getAll().associate { it.nodeId to it.toModel() }
-        GraphParser.formatBackupJson(_graph.value.version, map)
-    }
-
     suspend fun exportCalibrationLogMarkdown(): String = withContext(Dispatchers.IO) {
         val map = progressDao.getAll().associate { it.nodeId to it.toModel() }
         GraphParser.formatCalibrationLogMarkdown(_graph.value, map)
     }
 
-    suspend fun importBackupJson(rawJson: String): Result<Int> = withContext(Dispatchers.IO) {
-        runCatching {
-            val backup = GraphParser.parseBackupJson(rawJson)
-            val entities = backup.nodes.map {
-                NodeProgressEntity(
-                    nodeId = it.nodeId,
-                    masteryCode = it.mastery.name,
-                    isBlockingGap = it.isBlockingGap,
-                    isFalseKnown = it.isFalseKnown,
-                    falseKnownNote = it.falseKnownNote,
-                    blockingGapNote = it.blockingGapNote,
-                    lastCalibratedAt = it.lastCalibratedAt,
-                    lastSummary = it.lastSummary,
-                )
-            }
-            progressDao.upsertAll(entities)
-            entities.size
-        }
-    }
-
     suspend fun syncFromGitHub(): Result<Int> = withContext(Dispatchers.IO) {
-        runCatching {
-            val request = Request.Builder()
-                .url(GITHUB_GRAPH_URL)
-                .header("Accept", "application/json")
-                .build()
-            val body = httpClient.newCall(request).execute().use { resp ->
-                if (!resp.isSuccessful) error("HTTP ${resp.code}")
-                resp.body?.string() ?: error("Empty response")
+        graphLock.withLock {
+            try {
+                val request = Request.Builder().url(GITHUB_GRAPH_URL).header("Accept", "application/json").build()
+                val body = httpClient.newCall(request).execute().use { resp ->
+                    check(resp.isSuccessful) { "图谱下载失败（${resp.code}）" }
+                    val source = checkNotNull(resp.body).source()
+                    require(!source.request(GraphFiles.MAX_SIZE + 1)) { "图谱文件过大" }
+                    source.readUtf8()
+                }
+                Result.success(installGraph(body))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
             }
-            val parsed = GraphParser.parse(body)
-            require(parsed.nodes.isNotEmpty() && parsed.domains.isNotEmpty()) {
-                "Invalid knowledge_graph.json schema"
-            }
-            val tmpFile = File(context.filesDir, "knowledge_graph_synced.tmp")
-            tmpFile.writeText(body, Charsets.UTF_8)
-            tmpFile.renameTo(syncedFile)
-            _graph.value = parsed
-            parsed.nodes.size
         }
     }
 
-    private fun NodeProgressEntity.toModel() = NodeProgress(
-        nodeId = nodeId,
-        mastery = MasteryLevel.fromCode(masteryCode),
-        isBlockingGap = isBlockingGap,
-        isFalseKnown = isFalseKnown,
-        falseKnownNote = falseKnownNote,
-        blockingGapNote = blockingGapNote,
-        lastCalibratedAt = lastCalibratedAt,
-        lastSummary = lastSummary,
-    )
+    internal fun installGraph(body: String): Int {
+        val parsed = GraphFiles.readCandidate(body, _graph.value)
+        GraphFiles.replace(syncedFile, body)
+        _graph.value = parsed
+        return parsed.nodes.size
+    }
 
     companion object {
         const val GITHUB_GRAPH_URL =
@@ -364,3 +364,14 @@ class KnowledgeRepository(
         }
     }
 }
+
+internal fun NodeProgressEntity.toModel() = NodeProgress(
+    nodeId = nodeId,
+    mastery = MasteryLevel.fromCode(masteryCode),
+    isBlockingGap = isBlockingGap,
+    isFalseKnown = isFalseKnown,
+    falseKnownNote = falseKnownNote,
+    blockingGapNote = blockingGapNote,
+    lastCalibratedAt = lastCalibratedAt,
+    lastSummary = lastSummary,
+)

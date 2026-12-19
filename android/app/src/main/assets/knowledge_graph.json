@@ -200,7 +200,7 @@
          "prefix" : "QP"
       }
    ],
-   "generatedAt" : "2026-12-19T09:36:58Z",
+   "generatedAt" : "2026-12-19T15:16:27Z",
    "modules" : [
       {
          "domainId" : "01_Foundations",
@@ -5521,9 +5521,9 @@
       },
       {
          "checkpoints" : {
-            "l2" : "能读懂 DSE/FRG 论文中夸克跑动质量 $M(p^2)$ 与胶子传播子红外抑制（Scaling vs Decoupling 解）的物理意义；理解这类方法的主要系统误差来源（截断方案依赖性，如顶点 ansatz 与 Slanov-Taylor 恒等式满足程度）。",
+            "l2" : "能读懂 DSE/FRG 论文中夸克跑动质量 $M(p^2)$ 与胶子传播子红外抑制（Scaling vs Decoupling 解）的物理意义；理解这类方法的主要系统误差来源（截断方案依赖性，如顶点 ansatz 与 Slavnov–Taylor 恒等式满足程度）。",
             "l3" : "在简化模型（如 Maris-Tandy 有效相互作用或 NJL 极限）下推导间隙方程（Gap equation）并数值求解动力学手征破缺解。",
-            "l4" : ""
+            "l4" : "在夸克间隙方程中改进顶点后，构造与新自能相容的介子 Bethe–Salpeter 核。用轴矢 Ward–Takahashi 恒等式检验截断，在动力学手征对称性破缺的手征极限验证 $m_\\pi=0$，并与只改顶点而不改束缚态核的结果比较，区分截断误差与数值误差。"
          },
          "coreTopics" : [
             "Dyson-Schwinger 方程（DSE）：无穷耦合积分方程组与截断方案（Rainbow-Ladder 截断及超越方案）、夸克质量函数 $M(p^2)$ 动力学手征破缺与禁闭（违背反射正定性）",
@@ -5541,7 +5541,7 @@
             "F1.4",
             "F5.4"
          ],
-         "rawMarkdown" : "### QCD4.5 连续谱非微扰方法（DSE / BSE / FRG）\n\n- **分层**：`[跨界接口]` | **前置依赖**：`F1.3`, `F1.4`, `F5.4` | **解锁下游**：`QCD4.3`, `QCD4.7`\n- **当前等级**：`待测` | **目标等级**：`L1–L2`\n\n#### 核心内容清单\n- Dyson-Schwinger 方程（DSE）：无穷耦合积分方程组与截断方案（Rainbow-Ladder 截断及超越方案）、夸克质量函数 $M(p^2)$ 动力学手征破缺与禁闭（违背反射正定性）\n- Bethe-Salpeter 方程（BSE，二体束缚态）与 Faddeev 方程（重子三体问题）：从夸克-胶子连续谱动力学自洽重构介子/重子谱、形状因子与分布振幅\n- 泛函重整化群（Functional Renormalization Group, FRG）：Wetterich 精确流方程 $\\partial_k \\Gamma_k = \\frac{1}{2}\\text{STr}\\left[(\\Gamma_k^{(2)} + R_k)^{-1} \\partial_k R_k\\right]$、调节子 $R_k$ 与在有限密 QCD 相图中的优势（无符号问题）\n\n#### 硬核自检判据\n- **L2 判据**：能读懂 DSE/FRG 论文中夸克跑动质量 $M(p^2)$ 与胶子传播子红外抑制（Scaling vs Decoupling 解）的物理意义；理解这类方法的主要系统误差来源（截断方案依赖性，如顶点 ansatz 与 Slanov-Taylor 恒等式满足程度）。\n- **L3 判据**：在简化模型（如 Maris-Tandy 有效相互作用或 NJL 极限）下推导间隙方程（Gap equation）并数值求解动力学手征破缺解。\n\n#### 常见“伪懂陷阱”\n1. **认为“DSE 和 FRG 是不需要输入的完全第一性原理数值模拟”**：虽然方程本身源于精确生成泛函，但实际求解必须进行截断（Truncation）或引入有效红外顶点模型，必须警惕截断近似破坏规范不变性或手征 Ward 恒等式。\n\n#### 经典教材与综述锚点\n- Roberts & Williams, *Dyson-Schwinger equations and their application to hadronic physics* (PPNP)\n- Eichmann, Sanchis-Alepuz, Williams, Alkofer, Fischer, *Baryons as relativistic three-quark bound states* (PPNP)\n- Dupuis et al., *The nonperturbative functional renormalization group and its applications* (Physics Reports)",
+         "rawMarkdown" : "### QCD4.5 连续谱非微扰方法（DSE / BSE / FRG）\n\n- **分层**：`[跨界接口]` | **前置依赖**：`F1.3`, `F1.4`, `F5.4` | **解锁下游**：`QCD4.3`, `QCD4.7`\n- **当前等级**：`待测` | **目标等级**：`L1–L2`\n\n#### 核心内容清单\n- Dyson-Schwinger 方程（DSE）：无穷耦合积分方程组与截断方案（Rainbow-Ladder 截断及超越方案）、夸克质量函数 $M(p^2)$ 动力学手征破缺与禁闭（违背反射正定性）\n- Bethe-Salpeter 方程（BSE，二体束缚态）与 Faddeev 方程（重子三体问题）：从夸克-胶子连续谱动力学自洽重构介子/重子谱、形状因子与分布振幅\n- 泛函重整化群（Functional Renormalization Group, FRG）：Wetterich 精确流方程 $\\partial_k \\Gamma_k = \\frac{1}{2}\\text{STr}\\left[(\\Gamma_k^{(2)} + R_k)^{-1} \\partial_k R_k\\right]$、调节子 $R_k$ 与在有限密 QCD 相图中的优势（无符号问题）\n\n#### 硬核自检判据\n- **L2 判据**：能读懂 DSE/FRG 论文中夸克跑动质量 $M(p^2)$ 与胶子传播子红外抑制（Scaling vs Decoupling 解）的物理意义；理解这类方法的主要系统误差来源（截断方案依赖性，如顶点 ansatz 与 Slavnov–Taylor 恒等式满足程度）。\n- **L3 判据**：在简化模型（如 Maris-Tandy 有效相互作用或 NJL 极限）下推导间隙方程（Gap equation）并数值求解动力学手征破缺解。\n- **L4 判据**：在夸克间隙方程中改进顶点后，构造与新自能相容的介子 Bethe–Salpeter 核。用轴矢 Ward–Takahashi 恒等式检验截断，在动力学手征对称性破缺的手征极限验证 $m_\\pi=0$，并与只改顶点而不改束缚态核的结果比较，区分截断误差与数值误差。\n\n#### 常见“伪懂陷阱”\n1. **认为“DSE 和 FRG 是不需要输入的完全第一性原理数值模拟”**：虽然方程本身源于精确生成泛函，但实际求解必须进行截断（Truncation）或引入有效红外顶点模型，必须警惕截断近似破坏规范不变性或手征 Ward 恒等式。\n\n#### 经典教材与综述锚点\n- Roberts & Williams, *Dyson-Schwinger equations and their application to hadronic physics* (PPNP)\n- Eichmann, Sanchis-Alepuz, Williams, Alkofer, Fischer, *Baryons as relativistic three-quark bound states* (PPNP)\n- Dupuis et al., *The nonperturbative functional renormalization group and its applications* (Physics Reports)",
          "references" : [
             "Roberts & Williams, *Dyson-Schwinger equations and their application to hadronic physics* (PPNP)",
             "Eichmann, Sanchis-Alepuz, Williams, Alkofer, Fischer, *Baryons as relativistic three-quark bound states* (PPNP)",
@@ -5560,7 +5560,7 @@
          "checkpoints" : {
             "l2" : "能看懂 FLAG（Flavour Lattice Averaging Group）质量评星标准（绿/黄/红星对应手征、连续、有限体积外推质量），并理解格点为什么传统上只能算 PDF 的前几阶 Mellin 矩、以及 LaMET 如何利用 Boosted 强子态和因子化打破这一限制。",
             "l3" : "在唯象研究中能正确引用 FLAG 格点输入并传播相关系统误差；理解 LaMET 在小 $x$ 和 $x \\to 1$ 区域因 $x P_z$ 或 $(1-x)P_z$ 变小导致幂次修正与重整化发散失效的边界条件。",
-            "l4" : ""
+            "l4" : "给定同一强子在多组格距 $a$ 和动量 $P_z$ 下的等时矩阵元，设计一套准 PDF 的重整化、匹配和联合外推方案。用留出的一组动量检验预测，分别估计离散化、有限动量和匹配截断误差，并据 $xP_z$、$(1-x)P_z$ 及 $aP_z$ 的大小划出可信的 $x$ 区间。"
          },
          "coreTopics" : [
             "欧几里得空间路径积分离散化：Wilson 规范作用量、费米子倍增问题（Doubling problem）与各种格点费米子方案（Wilson/Clover, Staggered, Domain Wall, Overlap）",
@@ -5586,7 +5586,7 @@
             "QCD3.5",
             "TH1.5"
          ],
-         "rawMarkdown" : "### QCD4.6 格点 QCD 唯象与 LaMET 接口\n\n- **分层**：`[跨界接口]` | **前置依赖**：`F1.6`, `F2.3`, `F3.4`, `F3.5`, `QCD1.3`, `QCD3.2`, `QCD3.3`, `QCD3.5`, `TH1.5` | **解锁下游**：`QCD4.1`, `QCD4.2`, `QCD4.3`, `QCD4.7`, `QCD5.5`, `QCD7.2`, `EW4.4`\n- **当前等级**：`待测` | **目标等级**：`L2`\n\n#### 核心内容清单\n- 欧几里得空间路径积分离散化：Wilson 规范作用量、费米子倍增问题（Doubling problem）与各种格点费米子方案（Wilson/Clover, Staggered, Domain Wall, Overlap）\n- 格点输入参数与外推：格距 $a \\to 0$ 连续外推、物理 $m_\\pi$ 手征外推、有限体积效应（Lüscher 方法）、激发态污染（Excited-state contamination）与重整化（RI-MOM / Gradient Flow）\n- 唯象标准输入（FLAG 报告规范）：$f_\\pi, f_K$、夸克质量、强耦合常数 $\\alpha_s(M_Z)$、半轻衰变形状因子、反常磁矩 $(g-2)_\\mu$ 的 HVP 贡献\n- 从格点直接计算光锥部分子分布：大动量有效理论（LaMET / Quasi-PDF）与 Pseudo-PDF 方法——等时空间关联函数通过单/两圈微扰匹配核（Matching kernel）与混合重整化映射到真实光锥 PDF/LCDA/TMD\n\n#### 硬核自检判据\n- **L2 判据**：能看懂 FLAG（Flavour Lattice Averaging Group）质量评星标准（绿/黄/红星对应手征、连续、有限体积外推质量），并理解格点为什么传统上只能算 PDF 的前几阶 Mellin 矩、以及 LaMET 如何利用 Boosted 强子态和因子化打破这一限制。\n- **L3 判据**：在唯象研究中能正确引用 FLAG 格点输入并传播相关系统误差；理解 LaMET 在小 $x$ 和 $x \\to 1$ 区域因 $x P_z$ 或 $(1-x)P_z$ 变小导致幂次修正与重整化发散失效的边界条件。\n\n#### 常见“伪懂陷阱”\n1. **将格点在非物理大 $m_\\pi$（如 $300\\text{ MeV}$）或单一格距下的“初步结果”直接当作物理真实值引入唯象全局拟合**，忽视了手征外推或重夸克离散化误差 $\\mathcal{O}(a^2 m_Q^2)$。\n2. **在 LaMET 中忽略“线性紫外发散与 Renormalon 污染”**：格点 Wilson 线自带 $\\sim 1/a$ 线性发散，若不在 RI-MOM 或混合重整化（Hybrid renormalization）中干净减除并处理短距微扰匹配，全 $x$ 区间重构会产生严重振荡失真。\n\n#### 经典教材与综述锚点\n- Gattringer & Lang, *Quantum Chromodynamics on the Lattice*\n- Aoki et al. (FLAG Review), *Review of lattice results concerning low-energy particle physics*\n- Ji, Liu, Liu, Zhang, Zhao, *Large-momentum effective theory* (Rev. Mod. Phys.)",
+         "rawMarkdown" : "### QCD4.6 格点 QCD 唯象与 LaMET 接口\n\n- **分层**：`[跨界接口]` | **前置依赖**：`F1.6`, `F2.3`, `F3.4`, `F3.5`, `QCD1.3`, `QCD3.2`, `QCD3.3`, `QCD3.5`, `TH1.5` | **解锁下游**：`QCD4.1`, `QCD4.2`, `QCD4.3`, `QCD4.7`, `QCD5.5`, `QCD7.2`, `EW4.4`\n- **当前等级**：`待测` | **目标等级**：`L2`\n\n#### 核心内容清单\n- 欧几里得空间路径积分离散化：Wilson 规范作用量、费米子倍增问题（Doubling problem）与各种格点费米子方案（Wilson/Clover, Staggered, Domain Wall, Overlap）\n- 格点输入参数与外推：格距 $a \\to 0$ 连续外推、物理 $m_\\pi$ 手征外推、有限体积效应（Lüscher 方法）、激发态污染（Excited-state contamination）与重整化（RI-MOM / Gradient Flow）\n- 唯象标准输入（FLAG 报告规范）：$f_\\pi, f_K$、夸克质量、强耦合常数 $\\alpha_s(M_Z)$、半轻衰变形状因子、反常磁矩 $(g-2)_\\mu$ 的 HVP 贡献\n- 从格点直接计算光锥部分子分布：大动量有效理论（LaMET / Quasi-PDF）与 Pseudo-PDF 方法——等时空间关联函数通过单/两圈微扰匹配核（Matching kernel）与混合重整化映射到真实光锥 PDF/LCDA/TMD\n\n#### 硬核自检判据\n- **L2 判据**：能看懂 FLAG（Flavour Lattice Averaging Group）质量评星标准（绿/黄/红星对应手征、连续、有限体积外推质量），并理解格点为什么传统上只能算 PDF 的前几阶 Mellin 矩、以及 LaMET 如何利用 Boosted 强子态和因子化打破这一限制。\n- **L3 判据**：在唯象研究中能正确引用 FLAG 格点输入并传播相关系统误差；理解 LaMET 在小 $x$ 和 $x \\to 1$ 区域因 $x P_z$ 或 $(1-x)P_z$ 变小导致幂次修正与重整化发散失效的边界条件。\n- **L4 判据**：给定同一强子在多组格距 $a$ 和动量 $P_z$ 下的等时矩阵元，设计一套准 PDF 的重整化、匹配和联合外推方案。用留出的一组动量检验预测，分别估计离散化、有限动量和匹配截断误差，并据 $xP_z$、$(1-x)P_z$ 及 $aP_z$ 的大小划出可信的 $x$ 区间。\n\n#### 常见“伪懂陷阱”\n1. **将格点在非物理大 $m_\\pi$（如 $300\\text{ MeV}$）或单一格距下的“初步结果”直接当作物理真实值引入唯象全局拟合**，忽视了手征外推或重夸克离散化误差 $\\mathcal{O}(a^2 m_Q^2)$。\n2. **在 LaMET 中忽略“线性紫外发散与 Renormalon 污染”**：格点 Wilson 线自带 $\\sim 1/a$ 线性发散，若不在 RI-MOM 或混合重整化（Hybrid renormalization）中干净减除并处理短距微扰匹配，全 $x$ 区间重构会产生严重振荡失真。\n\n#### 经典教材与综述锚点\n- Gattringer & Lang, *Quantum Chromodynamics on the Lattice*\n- Aoki et al. (FLAG Review), *Review of lattice results concerning low-energy particle physics*\n- Ji, Liu, Liu, Zhang, Zhao, *Large-momentum effective theory* (Rev. Mod. Phys.)",
          "references" : [
             "Gattringer & Lang, *Quantum Chromodynamics on the Lattice*",
             "Aoki et al. (FLAG Review), *Review of lattice results concerning low-energy particle physics*",
@@ -5610,7 +5610,7 @@
          "checkpoints" : {
             "l2" : "能听懂重离子方向关于 $R_{AA}$（核修正因子）、椭圆流 $v_2$ 和 Jet Quenching 参数 $\\hat{q}$ 的报告；能解释为什么有限化学势 $\\mu_B \\neq 0$ 时欧几里得费米子行列式变成复数从而阻断直接蒙特卡洛格点抽样（Sign problem）。",
             "l3" : "用 Matsubara 求和计算单圈热胶子自能中的 Debye 屏蔽质量 $m_D^2 \\sim g^2 T^2 (N_c/3 + n_f/6)$，并写出 BDMPS 介质诱导胶子辐射的特征能量尺度 $\\omega_c \\sim \\hat{q} L^2$。",
-            "l4" : ""
+            "l4" : "在同一组流体演化背景上比较两种不同路径长度依赖的能损模型。先用一组中心度的高 $p_T$ 强子 $R_{AA}$ 拟合各自的耦合强度，再预测未参与拟合的中心度和 $v_2(p_T)$。改变初始几何与介质演化参数并传播相关误差，判断数据能否区分两种能损机制。"
          },
          "coreTopics" : [
             "虚时（Matsubara）有限温场论基础：玻色子/费米子 Matsubara 频率求和、软热标度 $gT$ 与硬热圈（Hard Thermal Loop, HTL）有效理论、Debye 屏蔽质量",
@@ -5636,7 +5636,7 @@
             "QCD4.5",
             "QCD4.6"
          ],
-         "rawMarkdown" : "### QCD4.7 有限温密 QCD 与重离子碰撞接口\n\n- **分层**：`[跨界接口]` | **前置依赖**：`F1.7`, `F2.5`, `F3.6`, `F4.4`, `F4.7`, `F5.5`, `F5.6`, `QCD1.8`, `QCD4.5`, `QCD4.6` | **解锁下游**：`QCD7.3`, `QCD7.4`, `QCD7.5`, `QCD7.6`, `TH3.5`, `COS2.2`, `COS3.6`, `COS4.5`\n- **当前等级**：`待测` | **目标等级**：`L1–L2`\n\n#### 核心内容清单\n- 虚时（Matsubara）有限温场论基础：玻色子/费米子 Matsubara 频率求和、软热标度 $gT$ 与硬热圈（Hard Thermal Loop, HTL）有效理论、Debye 屏蔽质量\n- QCD 相图（$T-\\mu_B$ 平面）：零密渡越（Crossover, $T_c \\approx 156\\text{ MeV}$）、假想临界终点（CEP）、手征恢复与退禁闭（Polyakov loop）、色超导（高密 CFL 相）与格点符号问题（Sign problem）\n- 相对论重离子碰撞（RHIC / LHC）物理演化：初态（CGC/Glauber）$\\to$ 预平衡 $\\to$ 夸克胶子等离子体（QGP）相对论粘滞流体力学（$\\eta/s$ 接近 $1/4\\pi$）$\\to$ 冻出强子化\n- 硬探针唯象（Hard Probes）：喷注淬火（Jet Quenching, $\\hat{q}$ 参数、BDMPS-Z 辐射能量损失）与重夸克偶素在热介质中的抑制与再生（Debye 屏蔽 + 开放量子系统）\n\n#### 硬核自检判据\n- **L2 判据**：能听懂重离子方向关于 $R_{AA}$（核修正因子）、椭圆流 $v_2$ 和 Jet Quenching 参数 $\\hat{q}$ 的报告；能解释为什么有限化学势 $\\mu_B \\neq 0$ 时欧几里得费米子行列式变成复数从而阻断直接蒙特卡洛格点抽样（Sign problem）。\n- **L3 判据**：用 Matsubara 求和计算单圈热胶子自能中的 Debye 屏蔽质量 $m_D^2 \\sim g^2 T^2 (N_c/3 + n_f/6)$，并写出 BDMPS 介质诱导胶子辐射的特征能量尺度 $\\omega_c \\sim \\hat{q} L^2$。\n\n#### 常见“伪懂陷阱”\n1. **认为在 $T \\sim 2 T_c$ 的 QGP 里因为“退禁闭且渐近自由”，所以微扰 QCD 就能精确描述所有热力学量**：实际上因为静态磁胶子部门（$g^2 T$ 标度）在非微扰的 Linde 问题处存在红外发散，且在 $T \\sim 200\\text{–}400\\text{ MeV}$ 时 $g \\sim 2$，QGP 处于强耦合流体态（sQGP）。\n\n#### 经典教材与综述锚点\n- Laine & Vuorinen, *Basics of Thermal Field Theory*\n- Busza, Rajagopal, van der Schee, *Heavy Ion Collisions: The Big Picture, and the Big Questions* (Annual Review)\n- Blaizot & Mehtar-Tani, *Jet structure in heavy ion collisions*",
+         "rawMarkdown" : "### QCD4.7 有限温密 QCD 与重离子碰撞接口\n\n- **分层**：`[跨界接口]` | **前置依赖**：`F1.7`, `F2.5`, `F3.6`, `F4.4`, `F4.7`, `F5.5`, `F5.6`, `QCD1.8`, `QCD4.5`, `QCD4.6` | **解锁下游**：`QCD7.3`, `QCD7.4`, `QCD7.5`, `QCD7.6`, `TH3.5`, `COS2.2`, `COS3.6`, `COS4.5`\n- **当前等级**：`待测` | **目标等级**：`L1–L2`\n\n#### 核心内容清单\n- 虚时（Matsubara）有限温场论基础：玻色子/费米子 Matsubara 频率求和、软热标度 $gT$ 与硬热圈（Hard Thermal Loop, HTL）有效理论、Debye 屏蔽质量\n- QCD 相图（$T-\\mu_B$ 平面）：零密渡越（Crossover, $T_c \\approx 156\\text{ MeV}$）、假想临界终点（CEP）、手征恢复与退禁闭（Polyakov loop）、色超导（高密 CFL 相）与格点符号问题（Sign problem）\n- 相对论重离子碰撞（RHIC / LHC）物理演化：初态（CGC/Glauber）$\\to$ 预平衡 $\\to$ 夸克胶子等离子体（QGP）相对论粘滞流体力学（$\\eta/s$ 接近 $1/4\\pi$）$\\to$ 冻出强子化\n- 硬探针唯象（Hard Probes）：喷注淬火（Jet Quenching, $\\hat{q}$ 参数、BDMPS-Z 辐射能量损失）与重夸克偶素在热介质中的抑制与再生（Debye 屏蔽 + 开放量子系统）\n\n#### 硬核自检判据\n- **L2 判据**：能听懂重离子方向关于 $R_{AA}$（核修正因子）、椭圆流 $v_2$ 和 Jet Quenching 参数 $\\hat{q}$ 的报告；能解释为什么有限化学势 $\\mu_B \\neq 0$ 时欧几里得费米子行列式变成复数从而阻断直接蒙特卡洛格点抽样（Sign problem）。\n- **L3 判据**：用 Matsubara 求和计算单圈热胶子自能中的 Debye 屏蔽质量 $m_D^2 \\sim g^2 T^2 (N_c/3 + n_f/6)$，并写出 BDMPS 介质诱导胶子辐射的特征能量尺度 $\\omega_c \\sim \\hat{q} L^2$。\n- **L4 判据**：在同一组流体演化背景上比较两种不同路径长度依赖的能损模型。先用一组中心度的高 $p_T$ 强子 $R_{AA}$ 拟合各自的耦合强度，再预测未参与拟合的中心度和 $v_2(p_T)$。改变初始几何与介质演化参数并传播相关误差，判断数据能否区分两种能损机制。\n\n#### 常见“伪懂陷阱”\n1. **认为在 $T \\sim 2 T_c$ 的 QGP 里因为“退禁闭且渐近自由”，所以微扰 QCD 就能精确描述所有热力学量**：实际上因为静态磁胶子部门（$g^2 T$ 标度）在非微扰的 Linde 问题处存在红外发散，且在 $T \\sim 200\\text{–}400\\text{ MeV}$ 时 $g \\sim 2$，QGP 处于强耦合流体态（sQGP）。\n\n#### 经典教材与综述锚点\n- Laine & Vuorinen, *Basics of Thermal Field Theory*\n- Busza, Rajagopal, van der Schee, *Heavy Ion Collisions: The Big Picture, and the Big Questions* (Annual Review)\n- Blaizot & Mehtar-Tani, *Jet structure in heavy ion collisions*",
          "references" : [
             "Laine & Vuorinen, *Basics of Thermal Field Theory*",
             "Busza, Rajagopal, van der Schee, *Heavy Ion Collisions: The Big Picture, and the Big Questions* (Annual Review)",

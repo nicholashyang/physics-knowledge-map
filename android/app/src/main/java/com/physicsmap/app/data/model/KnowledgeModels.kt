@@ -114,41 +114,44 @@ enum class AiProviderProtocol(
     val defaultModel: String,
     val presetModels: List<String>,
 ) {
+    OPENAI(
+        displayName = "OpenAI 官方",
+        shortCode = "OpenAI",
+        defaultBaseUrl = "https://api.openai.com/v1",
+        defaultModel = "gpt-6-luna",
+        presetModels = listOf("gpt-6-luna", "gpt-5.4-mini", "gpt-6.2-sol"),
+    ),
     GOOGLE_GEMINI(
         displayName = "Google Gemini",
-        shortCode = "GEMINI",
+        shortCode = "Gemini",
         defaultBaseUrl = "https://generativelanguage.googleapis.com/v1beta",
         defaultModel = "gemini-4-hydrogen",
         presetModels = listOf(
             "gemini-4-hydrogen",
             "gemini-4-carbon",
             "gemini-4-neon",
-            "gemini-3.5-flash-lite",
-        ),
-    ),
-    OPENAI_COMPATIBLE(
-        displayName = "OpenAI-Compatible",
-        shortCode = "OPENAI",
-        defaultBaseUrl = "https://api.openai.com/v1",
-        defaultModel = "gpt-4.1",
-        presetModels = listOf(
-            "gpt-4.1",
-            "deepseek-reasoner",
-            "deepseek-chat",
-            "o3-mini",
         ),
     ),
     ANTHROPIC_CLAUDE(
-        displayName = "Anthropic Claude",
-        shortCode = "CLAUDE",
+        displayName = "Claude",
+        shortCode = "Claude",
         defaultBaseUrl = "https://api.anthropic.com/v1",
-        defaultModel = "claude-sonnet-4-5",
-        presetModels = listOf(
-            "claude-sonnet-4-5",
-            "claude-opus-4-1",
-            "claude-haiku-4-5",
-        ),
+        defaultModel = "claude-sonnet-5-5",
+        presetModels = listOf("claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"),
     ),
+    OPENAI_COMPATIBLE(
+        displayName = "自定义兼容服务",
+        shortCode = "兼容",
+        defaultBaseUrl = "",
+        defaultModel = "",
+        presetModels = emptyList(),
+    ),
+}
+
+@Serializable
+enum class OpenAiEndpoint(val path: String, val label: String) {
+    CHAT("chat/completions", "Chat Completions"),
+    RESPONSES("responses", "Responses"),
 }
 
 @Serializable
@@ -158,6 +161,7 @@ data class AiProviderProfile(
     val protocol: AiProviderProtocol,
     val baseUrl: String,
     val model: String,
+    val endpoint: OpenAiEndpoint = OpenAiEndpoint.CHAT,
 )
 
 @Serializable
@@ -230,7 +234,21 @@ data class CalibrationBackup(
     val schemaVersion: Int = 1,
     val graphVersion: String = "4.0",
     val exportedAtEpochMs: Long = 0L,
-    val nodes: List<CalibrationBackupNode> = emptyList(),
+    val nodes: List<CalibrationBackupNode>,
+    val messages: List<BackupExamMessage> = emptyList(),
+)
+
+@Serializable
+data class BackupExamMessage(
+    val nodeId: String,
+    val role: String,
+    val content: String,
+    val timestamp: Long,
+    val tierCode: String,
+    val grading: GradingProposal? = null,
+    val gradingApplied: Boolean = false,
+    val imageBase64Jpeg: String? = null,
+    val imageMissing: Boolean = false,
 )
 
 data class ConnectionTestResult(

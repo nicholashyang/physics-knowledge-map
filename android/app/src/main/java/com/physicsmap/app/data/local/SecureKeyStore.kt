@@ -4,114 +4,110 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import com.physicsmap.app.ai.ProviderConfig
 import com.physicsmap.app.data.model.AiProviderProfile
-import com.physicsmap.app.data.model.AiProviderProtocol
 import com.physicsmap.app.data.model.ThemeMode
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import java.util.UUID
 
-interface KeyStoreRepository {
-    fun getProfiles(): List<AiProviderProfile>
-    fun saveProfiles(profiles: List<AiProviderProfile>)
-    fun getActiveProfileId(): String
-    fun setActiveProfileId(id: String)
-    fun getApiKey(profileId: String): String
-    fun setApiKey(profileId: String, apiKey: String)
-    fun deleteProfileKey(profileId: String)
-    fun getThemeMode(): ThemeMode
-    fun setThemeMode(mode: ThemeMode)
-    fun isHardwareEncrypted(): Boolean
-}
-
-class EncryptedKeyStoreRepository(context: Context) : KeyStoreRepository {
-
+// A null encrypted store deliberately means session-only storage. No plaintext writer exists.
+class EncryptedKeyStoreRepository internal constructor(private var encrypted: SharedPreferences?) {
     private val json = Json { ignoreUnknownKeys = true }
-    private var encrypted = false
+    private val session = mutableMapOf<String, String?>()
+    val isEncrypted: Boolean get() = encrypted != null
 
-    private val prefs: SharedPreferences = createPrefs(context)
+    constructor(context: Context) : this(openEncrypted(context)) {
+        // Upgrade installations that previously fell back to ordinary preferences. Quarantine old
+        // keys until the user explicitly confirms their destination. Never auto-send legacy secrets.
+        val legacy = context.getSharedPreferences(FALLBACK_PREFS_NAME, Context.MODE_PRIVATE)
+        val entries = legacy.all.filterValues { it is String }
+        val recover = entries.filterKeys {
+            it.startsWith("api_key_") || it in setOf(KEY_PROFILES, KEY_ACTIVE_PROFILE_ID, KEY_THEME_MODE)
+        }.filterKeys { read(it) == null }.mapValues { it.value as String }
+        if (recover.isNotEmpty()) {
+            val unbound = recover.keys.filter { it.startsWith("api_key_") }
+                .associate { scopePref(it.removePrefix("api_key_")) to null }
+            write(recover + unbound)
+        }
+        if (entries.isNotEmpty()) {
+            val editor = legacy.edit()
+            entries.keys.filter { isEncrypted || it.startsWith("api_key_") }.forEach { editor.remove(it) }
+            editor.apply()
+        }
+    }
 
-    private fun createPrefs(context: Context): SharedPreferences {
+    private fun read(key: String): String? {
+        if (key in session) return session[key]
         return try {
-            val masterKey = MasterKey.Builder(context)
-                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                .build()
-            EncryptedSharedPreferences.create(
-                context,
-                PREFS_NAME,
-                masterKey,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-            ).also { encrypted = true }
+            encrypted?.getString(key, null).also { session[key] = it }
         } catch (_: Exception) {
-            encrypted = false
-            context.getSharedPreferences(FALLBACK_PREFS_NAME, Context.MODE_PRIVATE)
+            encrypted = null
+            null
         }
     }
 
-    override fun getProfiles(): List<AiProviderProfile> {
-        val raw = prefs.getString(KEY_PROFILES, null)
-        if (raw.isNullOrBlank()) {
-            val defaults = defaultProfiles()
-            saveProfiles(defaults)
-            return defaults
-        }
-        return runCatching { json.decodeFromString<List<AiProviderProfile>>(raw) }
-            .getOrElse {
-                val defaults = defaultProfiles()
-                saveProfiles(defaults)
-                defaults
+    private fun write(values: Map<String, String?>) {
+        session.putAll(values)
+        val prefs = encrypted ?: return
+        try {
+            val editor = prefs.edit()
+            values.forEach { (key, value) ->
+                if (value == null) editor.remove(key) else editor.putString(key, value)
             }
-            .ifEmpty {
-                val defaults = defaultProfiles()
-                saveProfiles(defaults)
-                defaults
-            }
-    }
-
-    override fun saveProfiles(profiles: List<AiProviderProfile>) {
-        prefs.edit().putString(KEY_PROFILES, json.encodeToString(profiles)).apply()
-    }
-
-    override fun getActiveProfileId(): String {
-        val stored = prefs.getString(KEY_ACTIVE_PROFILE_ID, null)
-        val profiles = getProfiles()
-        return if (stored != null && profiles.any { it.id == stored }) {
-            stored
-        } else {
-            profiles.first().id.also { setActiveProfileId(it) }
+            editor.apply()
+        } catch (_: Exception) {
+            encrypted = null
         }
     }
 
-    override fun setActiveProfileId(id: String) {
-        prefs.edit().putString(KEY_ACTIVE_PROFILE_ID, id).apply()
+    fun getProfiles(): List<AiProviderProfile> {
+        val raw = read(KEY_PROFILES)
+        val saved = raw?.let {
+            runCatching { json.decodeFromString<List<AiProviderProfile>>(it) }.getOrNull()
+        }.orEmpty()
+        val profiles = saved.distinctBy { it.id }.map(ProviderConfig::migrate).ifEmpty { ProviderConfig.defaults() }
+        if (profiles != saved) saveProfiles(profiles)
+        return profiles
     }
 
-    override fun getApiKey(profileId: String): String {
-        return prefs.getString(apiKeyPref(profileId), "").orEmpty()
+    fun saveProfiles(profiles: List<AiProviderProfile>) {
+        write(mapOf(KEY_PROFILES to json.encodeToString(profiles)))
     }
 
-    override fun setApiKey(profileId: String, apiKey: String) {
-        prefs.edit().putString(apiKeyPref(profileId), apiKey.trim()).apply()
+    fun getActiveProfileId(): String? = read(KEY_ACTIVE_PROFILE_ID)
+    fun setActiveProfileId(id: String) = write(mapOf(KEY_ACTIVE_PROFILE_ID to id))
+
+    fun getApiKey(profile: AiProviderProfile): String {
+        val scope = ProviderConfig.scope(profile) ?: return ""
+        if (read(scopePref(profile.id)) != scope) return ""
+        return read(apiKeyPref(profile.id)).orEmpty()
     }
 
-    override fun deleteProfileKey(profileId: String) {
-        prefs.edit().remove(apiKeyPref(profileId)).apply()
+    fun hasLegacyKey(id: String): Boolean =
+        read(scopePref(id)) == null && !read(apiKeyPref(id)).isNullOrBlank()
+
+    fun confirmLegacyKey(profile: AiProviderProfile) {
+        if (hasLegacyKey(profile.id) && ProviderConfig.scope(profile) != null) {
+            setApiKey(profile, read(apiKeyPref(profile.id)).orEmpty())
+        }
     }
 
-    override fun getThemeMode(): ThemeMode {
-        val raw = prefs.getString(KEY_THEME_MODE, ThemeMode.LIGHT_CHASSIS.name)
-        return runCatching { ThemeMode.valueOf(raw ?: ThemeMode.LIGHT_CHASSIS.name) }
-            .getOrDefault(ThemeMode.LIGHT_CHASSIS)
+    fun setApiKey(profile: AiProviderProfile, key: String) {
+        val trimmed = key.trim()
+        if (trimmed.isEmpty()) return deleteProfileKey(profile.id)
+        val scope = ProviderConfig.scope(profile) ?: return
+        write(mapOf(apiKeyPref(profile.id) to trimmed, scopePref(profile.id) to scope))
     }
 
-    override fun setThemeMode(mode: ThemeMode) {
-        prefs.edit().putString(KEY_THEME_MODE, mode.name).apply()
-    }
+    fun deleteProfileKey(id: String) = write(mapOf(apiKeyPref(id) to null, scopePref(id) to null))
 
-    override fun isHardwareEncrypted(): Boolean = encrypted
+    fun getThemeMode(): ThemeMode = ThemeMode.entries.firstOrNull { it.name == read(KEY_THEME_MODE) }
+        ?: ThemeMode.LIGHT_CHASSIS
 
-    private fun apiKeyPref(profileId: String) = "api_key_$profileId"
+    fun setThemeMode(mode: ThemeMode) = write(mapOf(KEY_THEME_MODE to mode.name))
+
+    private fun apiKeyPref(id: String) = "api_key_$id"
+    private fun scopePref(id: String) = "api_scope_$id"
 
     companion object {
         private const val PREFS_NAME = "pkm_secure_keystore_prefs"
@@ -120,36 +116,15 @@ class EncryptedKeyStoreRepository(context: Context) : KeyStoreRepository {
         private const val KEY_ACTIVE_PROFILE_ID = "active_profile_id"
         private const val KEY_THEME_MODE = "theme_mode"
 
-        fun defaultProfiles(): List<AiProviderProfile> = listOf(
-            AiProviderProfile(
-                id = "default_gemini",
-                name = "Gemini 主力",
-                protocol = AiProviderProtocol.GOOGLE_GEMINI,
-                baseUrl = AiProviderProtocol.GOOGLE_GEMINI.defaultBaseUrl,
-                model = "gemini-4-hydrogen",
-            ),
-            AiProviderProfile(
-                id = "default_openai",
-                name = "OpenAI 兼容",
-                protocol = AiProviderProtocol.OPENAI_COMPATIBLE,
-                baseUrl = AiProviderProtocol.OPENAI_COMPATIBLE.defaultBaseUrl,
-                model = "deepseek-reasoner",
-            ),
-            AiProviderProfile(
-                id = "default_claude",
-                name = "Claude 深度推导",
-                protocol = AiProviderProtocol.ANTHROPIC_CLAUDE,
-                baseUrl = AiProviderProtocol.ANTHROPIC_CLAUDE.defaultBaseUrl,
-                model = "claude-sonnet-4-5",
-            ),
-        )
-
-        fun newProfile(protocol: AiProviderProtocol): AiProviderProfile = AiProviderProfile(
-            id = "profile_${UUID.randomUUID().toString().take(8)}",
-            name = "${protocol.shortCode} 新配置",
-            protocol = protocol,
-            baseUrl = protocol.defaultBaseUrl,
-            model = protocol.defaultModel,
-        )
+        private fun openEncrypted(context: Context): SharedPreferences? = try {
+            val master = MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
+            EncryptedSharedPreferences.create(
+                context, PREFS_NAME, master,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+            )
+        } catch (_: Exception) {
+            null
+        }
     }
 }

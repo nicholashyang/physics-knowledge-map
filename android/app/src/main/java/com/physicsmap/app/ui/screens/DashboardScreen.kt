@@ -60,8 +60,8 @@ fun DashboardScreen(
     onDomainClick: (String) -> Unit,
     onBlockingGapsClick: () -> Unit,
     onFalseKnownsClick: () -> Unit,
-    onBridgesClick: () -> Unit = onSearchClick,
     modifier: Modifier = Modifier,
+    onBridgesClick: () -> Unit = onSearchClick,
 ) {
     val hw = LocalHardwareColors.current
 

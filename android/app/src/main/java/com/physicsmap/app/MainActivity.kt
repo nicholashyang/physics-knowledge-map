@@ -1,9 +1,12 @@
 package com.physicsmap.app
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -27,12 +30,19 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,13 +69,56 @@ import com.physicsmap.app.ui.screens.OralExaminerScreen
 import com.physicsmap.app.ui.screens.SettingsScreen
 import com.physicsmap.app.ui.theme.LocalHardwareColors
 import com.physicsmap.app.ui.theme.PhysicsKnowledgeMapTheme
+import com.physicsmap.app.update.PhysicsMapApplication
 import com.physicsmap.app.viewmodel.AppViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 class MainActivity : ComponentActivity() {
 
     private val vm: AppViewModel by viewModels()
+    private val updates get() = (application as PhysicsMapApplication).updates
+    private val installPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (packageManager.canRequestPackageInstalls()) installUpdate()
+        else Toast.makeText(this, "未获得安装权限，可稍后从设置重试", Toast.LENGTH_LONG).show()
+    }
+
+    private val createBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
+        it?.let(vm::exportBackup)
+    }
+    private val openBackup = registerForActivityResult(ActivityResultContracts.OpenDocument()) {
+        it?.let(vm::previewBackup)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        updates.schedule()
+        lifecycleScope.launch { updates.refresh() }
+    }
+
+    private fun installUpdate() {
+        lifecycleScope.launch {
+            try {
+                if (!packageManager.canRequestPackageInstalls()) {
+                    installPermission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                    return@launch
+                }
+                val file = updates.installerFile() ?: run {
+                    Toast.makeText(this@MainActivity, "请从设置重新下载更新", Toast.LENGTH_LONG).show()
+                    return@launch
+                }
+                val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", file)
+                startActivity(Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "application/vnd.android.package-archive")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                })
+            } catch (_: RuntimeException) {
+                Toast.makeText(this@MainActivity, "无法打开系统安装页面，请检查安装权限", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,7 +129,9 @@ class MainActivity : ComponentActivity() {
             PhysicsKnowledgeMapTheme(themeMode = themeMode) {
                 PhysicsMapApp(
                     vm = vm,
-                    onExportJson = { shareExport("physics_calibration_backup.json", "application/json") { vm.repository.exportBackupJson() } },
+                    onInstallUpdate = ::installUpdate,
+                    onExportJson = { createBackup.launch("physics_calibration_backup.json") },
+                    onImportJson = { openBackup.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
                     onExportMarkdown = { shareExport("99_Calibration_Log.md", "text/markdown") { vm.repository.exportCalibrationLogMarkdown() } },
                 )
             }
@@ -86,10 +141,10 @@ class MainActivity : ComponentActivity() {
     private fun shareExport(fileName: String, mimeType: String, contentProvider: suspend () -> String) {
         lifecycleScope.launch {
             runCatching {
-                val text = contentProvider()
-                val dir = File(filesDir, "exports").apply { mkdirs() }
-                val file = File(dir, fileName)
-                file.writeText(text, Charsets.UTF_8)
+                val file = withContext(Dispatchers.IO) {
+                    val dir = File(filesDir, "exports").apply { mkdirs() }
+                    File(dir, fileName).apply { writeText(contentProvider(), Charsets.UTF_8) }
+                }
                 val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", file)
                 val intent = Intent(Intent.ACTION_SEND).apply {
                     type = mimeType
@@ -114,7 +169,9 @@ private enum class BottomTab(val route: String, val label: String, val icon: Ima
 @Composable
 private fun PhysicsMapApp(
     vm: AppViewModel,
+    onInstallUpdate: () -> Unit,
     onExportJson: () -> Unit,
+    onImportJson: () -> Unit,
     onExportMarkdown: () -> Unit,
 ) {
     val navController = rememberNavController()
@@ -127,16 +184,28 @@ private fun PhysicsMapApp(
     val themeMode by vm.themeMode.collectAsState()
     val focusedNodeId by vm.focusedNodeId.collectAsState()
     val mapFilter by vm.mapFilter.collectAsState()
-    val activeTier by vm.activeExamTier.collectAsState()
-    val profiles by vm.profiles.collectAsState()
-    val activeProfileId by vm.activeProfileId.collectAsState()
-    val activeApiKey by vm.activeApiKey.collectAsState()
-    val streamingText by vm.streamingText.collectAsState()
-    val isStreaming by vm.isStreaming.collectAsState()
-    val examError by vm.examError.collectAsState()
-    val testResult by vm.testResult.collectAsState()
-    val isTesting by vm.isTesting.collectAsState()
-    val syncStatus by vm.syncStatus.collectAsState()
+    val provider by vm.providers.state.collectAsState()
+    val dataTransfer by vm.dataTransfer.collectAsState()
+    val update by vm.updateState.collectAsState()
+    var deferredVersion by rememberSaveable { mutableStateOf<String?>(null) }
+    if (currentRoute == "dashboard" && update.automatic && update.ready && !update.busy &&
+        update.available != deferredVersion
+    ) {
+        AlertDialog(
+            onDismissRequest = { deferredVersion = update.available },
+            title = { Text("新版 ${update.available} 已就绪") },
+            text = { Text("安装包已通过校验。安装会关闭当前应用，稍后也可以从设置中继续。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    deferredVersion = update.available
+                    onInstallUpdate()
+                }) { Text("继续安装") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deferredVersion = update.available }) { Text("稍后") }
+            },
+        )
+    }
 
     val showBottomBar = currentRoute in setOf("dashboard", "map", "settings")
 
@@ -200,7 +269,7 @@ private fun PhysicsMapApp(
                 arguments = listOf(navArgument("nodeId") { type = NavType.StringType }),
             ) { entry ->
                 val nodeId = entry.arguments?.getString("nodeId") ?: focusedNodeId
-                val node = graph.nodes.firstOrNull { it.id == nodeId } ?: graph.nodes.firstOrNull()
+                val node = graph.nodes.firstOrNull { it.id == nodeId }
                 if (node != null) {
                     val prog = progressMap[node.id] ?: NodeProgress(node.id)
                     NodeDetailScreen(
@@ -228,23 +297,26 @@ private fun PhysicsMapApp(
                 arguments = listOf(navArgument("nodeId") { type = NavType.StringType }),
             ) { entry ->
                 val nodeId = entry.arguments?.getString("nodeId") ?: focusedNodeId
-                val node = graph.nodes.firstOrNull { it.id == nodeId } ?: graph.nodes.firstOrNull()
-                if (node != null) {
-                    val messages by vm.observeExamMessages(node.id).collectAsState(initial = emptyList())
+                val node = graph.nodes.firstOrNull { it.id == nodeId }
+                if (node != null) key(node.id) {
+                    val session = remember(vm, node.id) { vm.exam(node.id) }
+                    val exam by session.state.collectAsState()
+                    val messages by remember(vm, node.id) { vm.observeExamMessages(node.id) }
+                        .collectAsState(initial = emptyList())
                     val currentLevel = progressMap[node.id]?.mastery ?: MasteryLevel.UNTESTED
                     OralExaminerScreen(
                         node = node,
                         currentLevel = currentLevel,
-                        activeModelName = vm.activeProfile().model,
-                        activeTier = activeTier,
+                        activeModelName = exam.model ?: provider.active.model,
+                        activeTier = exam.tier,
                         messages = messages,
-                        streamingText = streamingText,
-                        isStreaming = isStreaming,
-                        errorBanner = examError,
+                        streamingText = exam.text,
+                        isStreaming = exam.streaming,
+                        errorBanner = exam.error,
                         onBack = { navController.popBackStack() },
-                        onTierChange = vm::setExamTier,
+                        onTierChange = session::setTier,
                         onSendMessage = { text, img -> vm.sendOralExamMessage(node.id, text, img) },
-                        onStopStreaming = vm::stopStreaming,
+                        onStopStreaming = session::stop,
                         onApplyGrading = { msgId, proposal -> vm.applyGradingProposal(msgId, node.id, proposal) },
                         onClearHistory = { vm.clearExamHistory(node.id) },
                     )
@@ -253,21 +325,26 @@ private fun PhysicsMapApp(
 
             composable("settings") {
                 SettingsScreen(
+                    update = update,
+                    onAutomaticUpdate = vm::setAutomaticUpdate,
+                    onCheckUpdate = { vm.checkUpdate() },
+                    onDownloadUpdate = { vm.checkUpdate(download = true) },
+                    onInstallUpdate = onInstallUpdate,
                     themeMode = themeMode,
-                    profiles = profiles,
-                    activeProfileId = activeProfileId,
-                    activeApiKey = activeApiKey,
-                    isHardwareEncrypted = vm.keyStore.isHardwareEncrypted(),
-                    testResult = testResult,
-                    isTesting = isTesting,
-                    syncStatus = syncStatus,
+                    provider = provider,
+                    onChooseProtocol = vm.providers::chooseProtocol,
+                    onChangeKey = vm.providers::changeKey,
+                    onConfirmLegacy = vm.providers::confirmLegacy,
+                    transfer = dataTransfer,
+                    onImportJson = onImportJson,
+                    onDecideRestore = vm::decideRestore,
                     totalNodes = graph.nodes.size,
                     onThemeChange = vm::setThemeMode,
-                    onSelectProfile = vm::selectProfile,
-                    onCreateProfile = vm::createProfile,
-                    onDeleteProfile = vm::deleteProfile,
-                    onUpdateProfile = vm::updateProfile,
-                    onTestConnection = vm::testConnection,
+                    onSelectProfile = vm.providers::select,
+                    onCreateProfile = vm.providers::create,
+                    onDeleteProfile = vm.providers::delete,
+                    onUpdateProfile = vm.providers::edit,
+                    onTestConnection = vm.providers::test,
                     onExportJson = onExportJson,
                     onExportMarkdown = onExportMarkdown,
                     onSyncGitHub = vm::syncFromGitHub,

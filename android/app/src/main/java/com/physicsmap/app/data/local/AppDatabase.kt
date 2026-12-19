@@ -57,6 +57,12 @@ interface NodeProgressDao {
 
 @Dao
 interface ExamMessageDao {
+    @Query("SELECT * FROM exam_messages ORDER BY timestamp ASC, id ASC")
+    suspend fun getAll(): List<ExamMessageEntity>
+
+    @Query("SELECT * FROM exam_messages WHERE nodeId = :nodeId ORDER BY timestamp DESC, id DESC LIMIT 11")
+    suspend fun getRecent(nodeId: String): List<ExamMessageEntity>
+
     @Query("SELECT * FROM exam_messages WHERE nodeId = :nodeId ORDER BY timestamp ASC, id ASC")
     fun observeForNode(nodeId: String): Flow<List<ExamMessageEntity>>
 
@@ -66,8 +72,8 @@ interface ExamMessageDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: ExamMessageEntity): Long
 
-    @Query("UPDATE exam_messages SET gradingApplied = 1 WHERE id = :messageId")
-    suspend fun markGradingApplied(messageId: Long)
+    @Query("UPDATE exam_messages SET gradingApplied = 1 WHERE id = :messageId AND nodeId = :nodeId AND gradingJson IS NOT NULL AND gradingApplied = 0")
+    suspend fun markGradingApplied(messageId: Long, nodeId: String): Int
 
     @Query("DELETE FROM exam_messages WHERE nodeId = :nodeId")
     suspend fun clearForNode(nodeId: String)

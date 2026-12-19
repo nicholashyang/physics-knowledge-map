@@ -251,6 +251,12 @@ if (-f $master_path) {
 }
 
 @nodes = sort { id_cmp($a->{id}, $b->{id}) } @nodes;
+for my $node (@nodes) {
+    for my $level (qw(l2 l3 l4)) {
+        die "$node->{id} missing $level checkpoint\n"
+            unless length trim($node->{checkpoints}{$level});
+    }
+}
 
 my $payload = {
     version     => $version,

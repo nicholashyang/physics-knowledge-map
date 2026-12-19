@@ -34,6 +34,7 @@ class GradingProposalParserTest {
 
     @Test
     fun returnsNullOnMalformedOrUntestedPayload() {
+        assertNull(GradingProposalParser.parse("{}"))
         assertNull(GradingProposalParser.extract("普通文本没有评定块"))
         assertNull(GradingProposalParser.extract("```grading_json\n{bad json}\n```"))
         assertNull(GradingProposalParser.extract("```grading_json\n{\"proposedLevel\":\"待测\"}\n```"))

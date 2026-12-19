@@ -91,14 +91,14 @@ fun NodeDetailScreen(
         bridges.filter { node.id in it.nodeIds }
     }
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxSize()
             .background(hw.chassisBackground),
     ) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 92.dp),
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // Top bar
@@ -416,9 +416,7 @@ fun NodeDetailScreen(
 
         // Sticky Signal Red Capsule Primary CTA
         Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.BottomCenter),
+            modifier = Modifier.fillMaxWidth(),
             color = hw.chassisBackground.copy(alpha = 0.94f),
             border = BorderStroke(1.dp, hw.hairline),
         ) {

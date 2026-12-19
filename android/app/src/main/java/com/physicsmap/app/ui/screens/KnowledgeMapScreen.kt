@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,6 +29,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
@@ -53,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -81,7 +82,6 @@ import com.physicsmap.app.ui.components.LedDot
 import com.physicsmap.app.ui.components.MasteryDotStrip
 import com.physicsmap.app.ui.components.MasteryLevelRing
 import com.physicsmap.app.ui.components.drawMasteryLevelRing
-import com.physicsmap.app.ui.theme.LocalHardwareColors
 import com.physicsmap.app.ui.theme.OledArcDim
 import com.physicsmap.app.ui.theme.OledGridDot
 import com.physicsmap.app.ui.theme.OledPitchBlack
@@ -110,8 +110,6 @@ fun KnowledgeMapScreen(
     onOpenNodeDetail: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val hw = LocalHardwareColors.current
-
     val filteredNodes = remember(allNodes, progressMap, filter) {
         allNodes.filter { node ->
             val p = progressMap[node.id]
@@ -138,46 +136,15 @@ fun KnowledgeMapScreen(
             ?: allNodes.firstOrNull()
     }
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxSize()
             .background(OledPitchBlack),
     ) {
-        if (filter.isListMode) {
-            CompactNodeListView(
-                nodes = filteredNodes,
-                progressMap = progressMap,
-                selectedNodeId = activeFocusNode?.id,
-                onNodeClick = {
-                    onSelectNode(it)
-                    onOpenNodeDetail(it)
-                },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = 104.dp, bottom = 148.dp),
-            )
-        } else {
-            // Full-bleed recessed pitch-black OLED Fractal Tree Map with Auto-Focus & Level Rings
-            FractalTreeCanvasView(
-                allNodes = if (filter.selectedDomainId == null && filter.selectedTier == null && filter.statusFilter == null) {
-                    allNodes
-                } else {
-                    filteredNodes.ifEmpty { allNodes }
-                },
-                bridges = bridges,
-                progressMap = progressMap,
-                focusedNodeId = activeFocusNode?.id ?: "F1.4",
-                onNodeTap = onSelectNode,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-
-        // Top floating hardware HUD: search + Map/List toggle + icon-coded filter chips
+        // Search, map/list toggle and filters
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .align(Alignment.TopCenter)
-                .background(OledPitchBlack.copy(alpha = 0.86f))
                 .padding(top = 12.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -213,6 +180,8 @@ fun KnowledgeMapScreen(
                             if (filter.query.isEmpty()) {
                                 Text(
                                     text = "搜索节点 ID / 物理概念...",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = OledTextMuted,
                                 )
@@ -346,54 +315,40 @@ fun KnowledgeMapScreen(
             }
         }
 
-        // Graphic-only Level Ring Legend (top-left below HUD)
-        if (!filter.isListMode) {
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = 12.dp, top = 112.dp),
-                shape = RoundedCornerShape(8.dp),
-                color = OledPitchBlack.copy(alpha = 0.85f),
-                border = BorderStroke(1.dp, Color(0xFF23262D)),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    listOf(
-                        MasteryLevel.UNTESTED,
-                        MasteryLevel.L1,
-                        MasteryLevel.L2,
-                        MasteryLevel.L3,
-                        MasteryLevel.L4,
-                    ).forEach { lv ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        ) {
-                            MasteryLevelRing(level = lv, size = 12.dp, strokeWidth = 1.6.dp, onOled = true)
-                            Text(
-                                text = lv.shortLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = 9.sp,
-                                color = OledTextMuted,
-                            )
-                        }
-                    }
-                }
-            }
+        if (filter.isListMode) {
+            CompactNodeListView(
+                nodes = filteredNodes,
+                progressMap = progressMap,
+                selectedNodeId = activeFocusNode?.id,
+                onNodeClick = {
+                    onSelectNode(it)
+                    onOpenNodeDetail(it)
+                },
+                modifier = Modifier.fillMaxWidth().weight(1f),
+            )
+        } else {
+            FractalTreeCanvasView(
+                allNodes = if (filter.selectedDomainId == null && filter.selectedTier == null && filter.statusFilter == null) {
+                    allNodes
+                } else {
+                    filteredNodes.ifEmpty { allNodes }
+                },
+                bridges = bridges,
+                progressMap = progressMap,
+                focusedNodeId = activeFocusNode?.id ?: "F1.4",
+                onNodeTap = onSelectNode,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+            )
         }
 
-        // Floating Selected-Node Inspect Capsule directly above bottom nav bar
+        // Reserve the measured height of the selected node in both modes.
         if (activeFocusNode != null) {
             val p = progressMap[activeFocusNode.id]
             val mastery = p?.mastery ?: MasteryLevel.UNTESTED
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .align(Alignment.BottomCenter)
-                    .padding(start = 14.dp, end = 14.dp, bottom = 84.dp)
+                    .padding(horizontal = 14.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .clickable { onOpenNodeDetail(activeFocusNode.id) },
                 shape = RoundedCornerShape(14.dp),
@@ -516,7 +471,7 @@ private fun FractalTreeCanvasView(
     )
     val textMeasurer = rememberTextMeasurer()
 
-    Box(modifier = modifier) {
+    Box(modifier = modifier.clipToBounds()) {
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
@@ -531,7 +486,7 @@ private fun FractalTreeCanvasView(
                 .pointerInput(scene, animatedPan, animatedZoom, canvasSize) {
                     detectTapGestures { tapPos ->
                         val cx = canvasSize.width / 2f + animatedPan.x - 16.dp.toPx()
-                        val cy = canvasSize.height / 2f + animatedPan.y - 16.dp.toPx()
+                        val cy = canvasSize.height / 2f + animatedPan.y
                         val hit = scene.placements.minByOrNull { p ->
                             val sx = cx + p.x * animatedZoom * density
                             val sy = cy + p.y * animatedZoom * density
@@ -555,7 +510,7 @@ private fun FractalTreeCanvasView(
             val w = size.width
             val h = size.height
             val cx = w / 2f + animatedPan.x - 16.dp.toPx()
-            val cy = h / 2f + animatedPan.y - 16.dp.toPx()
+            val cy = h / 2f + animatedPan.y
             val scaleUnit = animatedZoom * density
 
             // 1. Subtle dot-matrix coordinate grid
@@ -714,11 +669,48 @@ private fun FractalTreeCanvasView(
             }
         }
 
+        Surface(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(start = 12.dp, top = 8.dp),
+            shape = RoundedCornerShape(8.dp),
+            color = OledPitchBlack.copy(alpha = 0.85f),
+            border = BorderStroke(1.dp, Color(0xFF23262D)),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                listOf(
+                    MasteryLevel.UNTESTED,
+                    MasteryLevel.L1,
+                    MasteryLevel.L2,
+                    MasteryLevel.L3,
+                    MasteryLevel.L4,
+                ).forEach { lv ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        MasteryLevelRing(level = lv, size = 12.dp, strokeWidth = 1.6.dp, onOled = true)
+                        Text(
+                            text = lv.shortLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 9.sp,
+                            color = OledTextMuted,
+                        )
+                    }
+                }
+            }
+        }
+
         // Right-side optical zoom / recenter / AUTO-FOCUS HUD
         Column(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
-                .padding(end = 12.dp),
+                .padding(end = 12.dp)
+                .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {

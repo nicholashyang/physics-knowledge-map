@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -158,9 +156,7 @@ fun OralExaminerScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(hw.chassisBackground)
-            .navigationBarsPadding()
-            .imePadding(),
+            .background(hw.chassisBackground),
     ) {
         // Top Recessed Pitch-Black OLED 3-Tier Signal Rail
         OledBay(
@@ -240,11 +236,12 @@ fun OralExaminerScreen(
                         val isCurrent = index == activeIdx
                         Row(
                             modifier = Modifier
+                                .weight(1f)
                                 .clip(CircleShape)
                                 .clickable(enabled = !isStreaming) { onTierChange(tier) }
-                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                                .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
                         ) {
                             LedDot(
                                 active = isLit,
@@ -262,7 +259,7 @@ fun OralExaminerScreen(
                         if (index < OralExamTier.entries.lastIndex) {
                             Box(
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .width(8.dp)
                                     .height(2.dp)
                                     .background(if (index < activeIdx) OledTextPrimary else OledArcDim)
                             )
@@ -542,6 +539,8 @@ fun OralExaminerScreen(
                         if (inputText.isEmpty()) {
                             Text(
                                 text = "输入推导 / LaTeX...",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = hw.inkMuted,
                             )

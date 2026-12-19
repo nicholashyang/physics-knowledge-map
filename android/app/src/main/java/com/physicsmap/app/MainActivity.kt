@@ -16,9 +16,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -46,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
@@ -68,6 +73,7 @@ import com.physicsmap.app.ui.screens.NodeDetailScreen
 import com.physicsmap.app.ui.screens.OralExaminerScreen
 import com.physicsmap.app.ui.screens.SettingsScreen
 import com.physicsmap.app.ui.theme.LocalHardwareColors
+import com.physicsmap.app.ui.theme.OledPitchBlack
 import com.physicsmap.app.ui.theme.PhysicsKnowledgeMapTheme
 import com.physicsmap.app.update.PhysicsMapApplication
 import com.physicsmap.app.viewmodel.AppViewModel
@@ -166,6 +172,7 @@ private enum class BottomTab(val route: String, val label: String, val icon: Ima
     SETTINGS("settings", "设置", Icons.Rounded.Tune),
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PhysicsMapApp(
     vm: AppViewModel,
@@ -207,18 +214,21 @@ private fun PhysicsMapApp(
         )
     }
 
-    val showBottomBar = currentRoute in setOf("dashboard", "map", "settings")
+    val showBottomBar = currentRoute in setOf("dashboard", "map", "settings") && !WindowInsets.isImeVisible
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(LocalHardwareColors.current.chassisBackground)
-            .statusBarsPadding(),
+            .statusBarsPadding()
+            .background(if (currentRoute == "map") OledPitchBlack else Color.Transparent)
+            .navigationBarsPadding()
+            .imePadding(),
     ) {
         NavHost(
             navController = navController,
             startDestination = "dashboard",
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxWidth().weight(1f).clipToBounds(),
         ) {
             composable("dashboard") {
                 DashboardScreen(
@@ -360,10 +370,7 @@ private fun PhysicsMapApp(
                     val dest = if (tab == BottomTab.EXAM) "exam/$focusedNodeId" else tab.route
                     navController.navigate(dest) { launchSingleTop = true }
                 },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
             )
         }
     }
